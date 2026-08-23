@@ -189,10 +189,13 @@ class ByteDancePianoTranscriber:
         if preferred.startswith("xpu"):
             ensure_accelerator_runtime_compatibility(preferred)
             return preferred
+        if preferred == "mps":
+            ensure_accelerator_runtime_compatibility(preferred)
+            return preferred
         if preferred == "cpu":
             return "cpu"
         raise RuntimeError(
-            "ByteDance Piano 当前仅支持 CPU、CUDA 或 Intel XPU，"
+            "ByteDance Piano 当前仅支持 CPU、CUDA、Apple Metal (MPS) 或 Intel XPU，"
             f"检测到不受支持的设备 {preferred}。"
         )
 

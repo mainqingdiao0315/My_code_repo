@@ -1,8 +1,51 @@
-# 音乐转 MIDI 转换器 (AI Audio to MIDI)
+# Music to MIDI — Apple Silicon / Metal 版
 
 <p align="center">
   中文 | <a href="./docs/README.md">English</a>
 </p>
+
+> 基于 [mason369/music-to-midi](https://github.com/mason369/music-to-midi) 的本地 macOS Apple Silicon 适配版。保留原项目的完整多模型转写能力，并新增 PyTorch Metal（MPS）运行时、本地模型目录识别和可双击启动的 macOS App。
+
+## Apple Silicon 版已验证
+
+本版本已在 Apple Silicon Mac 上完成真实音频转写验证：MuScriptor-large 使用 Apple Metal GPU（MPS）完成一首 3 分 50 秒歌曲的转写，生成 381 个 MIDI 音符，耗时 34.9 秒。
+
+<p align="center">
+  <img src="resources/screenshots/06-macos-mps-progress.png" alt="MuScriptor-large 使用 Apple MPS GPU 进行渐进式转写" width="48%" />
+  <img src="resources/screenshots/07-macos-mps-complete.png" alt="MuScriptor-large 转写完成并导出 MIDI" width="48%" />
+</p>
+
+### 本版本新增内容
+
+| 项目 | 说明 |
+|---|---|
+| Apple Metal 推理 | YourMT3+、MuScriptor、Beat This、TransKun、Aria-AMT、ByteDance Piano 与六声部分离的 PyTorch 主模型可运行于 `mps`。 |
+| 本地模型优先 | 自动优先使用仓库根目录的 `models/`，不会为本适配版本下载或覆盖你已准备的权重。 |
+| MPS 严格校验 | 启动时会执行真实 Metal 张量计算；模型加载时正确将 PyTorch 的 `mps` 与 `mps:0` 识别为同一块 Apple GPU。 |
+| 直接启动 | 提供 `Music to MIDI MPS.app`，完成安装后可在 Finder 双击启动，无需输入运行命令。 |
+| 运行限制 | MIROS 暂不在 MPS 上启用；`VOCAL_SPLIT` 的 PolarFormer ONNX 子步骤在 macOS 上使用 CPU，因为官方 ONNX Runtime 没有 Metal Provider。 |
+
+### macOS 快速开始
+
+1. 使用 Apple Silicon Mac（macOS 12.3+），并安装 Homebrew、Python 3.11/3.12、FFmpeg 和 FluidSynth：
+
+   ```bash
+   brew install python@3.12 ffmpeg fluidsynth
+   ```
+
+2. 将已下载的模型放入项目根目录的 `models/`。
+3. 仅首次运行时执行：
+
+   ```bash
+   chmod +x install_macos.sh run_macos.sh
+   ./install_macos.sh
+   ```
+
+4. 之后直接在 Finder 双击 `Music to MIDI MPS.app`。
+
+应用会固定使用 `MUSIC_TO_MIDI_ACCELERATOR=mps` 并关闭 `PYTORCH_ENABLE_MPS_FALLBACK`，因此不支持的 PyTorch 算子会明确报错，而不会静默落到 CPU。
+
+---
 
 一个本地优先的 AI 音频转 MIDI / Audio to MIDI 转换器，面向编曲、扒谱、采样拆解、钢琴练习和自动音乐转写 (AMT) 实验。你可以把 `MP3`、`WAV`、`FLAC`、`OGG` 或 `M4A` 音频丢进来，在 PyQt6 桌面版、Gradio Web 版或 Google Colab 中生成可编辑的 MIDI 文件。
 
@@ -103,6 +146,7 @@
 | `download_sota_models.py` | 准备 Beat This `final0`、全部五种官方 YourMT3+ checkpoint、固定 MIROS 源码与两组权重、`BS-Rofo-SW-Fixed.ckpt`、Leap XE、PolarFormer、TransKun V2 Aug、Aria-AMT、ByteDance，并严格验证默认 TransKun 2.0.1 包及其内置 V2 资源 | 固定来源模型按已知大小/SHA256 或明确的源码/运行时身份校验；任一必需资源失败时立即停止。 |
 | `run.ps1` / `run_xpu.ps1` / `run.sh` | 启动前检查加速器实际执行、Beat This `final0`、全部官方 YourMT3+ 模式、MuScriptor 三档、BS-RoFormer SW Fixed、Leap XE、PolarFormer、TransKun V2 Aug、Aria-AMT、ByteDance Pedal、MIROS、SoundFont、FluidSynth 与分离器可用性 | 缺少必需模型或校验失败时显式报错，不把缺失资源或 CPU 回退当作可运行状态。 |
 | `install.ps1` / `install_xpu.ps1` / `install.sh` | 安装隔离的 NVIDIA PyTorch 2.7 或 Intel XPU PyTorch 2.11、NumPy 1.26、audio-separator 0.44.1 运行依赖，并下载必需模型 | NVIDIA 使用 `venv` + CUDA 12.8；Windows Intel 使用 `venv-xpu` + 原生 PyTorch XPU + OpenVINO GPU。两套互斥运行时不混装；`audio-separator` 使用 `--no-deps`。 |
+| `install_macos.sh` / `run_macos.sh` | Apple Silicon 的独立 `.venv-macos` 与 PyTorch MPS 运行时 | 安装器只安装代码和依赖，**绝不下载或覆盖模型权重**；启动器固定 `MUSIC_TO_MIDI_ACCELERATOR=mps`，并禁用 PyTorch 的静默 MPS→CPU 算子回退。 |
 | `.github/workflows/build.yml` | push / PR 只运行 Linux、Windows 源码检查、测试和打包契约验证 | 不生成便携包，也不使用空目录或假模型绕过强制 bundle 校验。 |
 | `.github/workflows/release.yml` | 完整便携发布构建链；下载并严格校验全部官方 YourMT3+ 模式、MuScriptor Small / Medium / Large、BS-RoFormer SW Fixed、Leap XE、PolarFormer、TransKun V2 Aug、Aria-AMT、ByteDance Pedal 和 MIROS | 发布条件是 29 项第三方组件全部达到 `VERIFIED` 或附具名责任记录的 `OWNER_ACCEPTED`；条件不满足时构建立刻停止。目标 GPU 运行时为 PyTorch 2.7 + CUDA 12.8。 |
 | `colab_notebook.ipynb` | 保留 Colab 预装 Torch，安装 pinned Web/runtime 依赖，并同步七种模式 | `SMART` 与逐轨工作台的完整路线均与桌面版同步。 |
@@ -590,9 +634,9 @@ YourMT3+ / MuScriptor / MIROS 属于多乐器后端，不能与上表的钢琴�
 | PyTorch | 桌面/便携安装基线为 2.7.0，并使用匹配版本的 `torchaudio`、`torchvision` |
 | Git | 源码安装必需；Windows 安装器找不到 Git 时会明确停止 |
 | FFmpeg | 必需；用于可靠处理 MP3/M4A/FLAC/OGG 等格式 |
-| GPU | Windows 完整七模式支持 NVIDIA CUDA 12.8 或 Intel XPU；二者使用独立环境。Linux/WSL2 基线仍为 NVIDIA CUDA；任何入口都不会自动降级到 CPU/AMD |
+| GPU | Windows 完整七模式支持 NVIDIA CUDA 12.8 或 Intel XPU；Apple Silicon 支持 PyTorch MPS（Metal）。三者使用独立环境；任何入口都不会自动降级到 CPU/AMD |
 | 磁盘 | 完整冷安装会同时保存 Python wheel、模型与下载缓存；实测工作集约 32.36 GB，建议开始前至少保留 40 GB 可用空间 |
-| 系统 | Windows 10/11、Linux、WSL2 |
+| 系统 | Windows 10/11、Linux、WSL2、macOS Apple Silicon |
 
 各平台使用各自固定的兼容运行时；跨平台覆盖 NumPy/Torch 组合不属于支持范围：
 
@@ -601,6 +645,7 @@ YourMT3+ / MuScriptor / MIROS 属于多乐器后端，不能与上表的钢琴�
 | Windows / NVIDIA 桌面与便携目标 | Python 3.11-3.12；Torch 2.7.0 / torchaudio 2.7.0 / torchvision 0.22.0 | NumPy 1.26.4；CUDA 12.8 wheel | 源码与便携发布均按此契约校验；`release.yml` 同时执行第三方许可闭集门禁、模型身份校验和成品烟测 |
 | Windows / Intel XPU 桌面与本地便携目标 | Python 3.11-3.12；原生 Torch 2.11.0 XPU / torchaudio 2.11.0 XPU / torchvision 0.26.0 XPU | NumPy 1.26.4；`onnxruntime-openvino==1.24.1` + `openvino==2025.4.1`；启动门禁验证 FFT/STFT、BF16 和矩阵运算驻留 XPU，PolarFormer 固定使用 `OpenVINOExecutionProvider` 的 `GPU.0` | 当前完整三件套基线覆盖 PyTorch 官方硬件矩阵中的 Arc B-Series（Battlemage）与 Core Ultra Series 3（Panther Lake）；Panther Lake 按官方矩阵要求 Windows 11。运行环境为独立 `venv-xpu`；IPEX、CUDA ORT 混装和 CPU EP 回退会被门禁拒绝。官方 GitHub release 暂仍只构建 CUDA 包 |
 | Linux / NVIDIA 源码运行 | Python 3.11-3.12 x64；Torch 2.7.0 / torchaudio 2.7.0 / torchvision 0.22.0 | NumPy 1.26.4；NVIDIA 驱动兼容 CUDA 12.8；仅 `cu128` | `install.sh` / `run.sh` 对完整七模式执行精确运行时校验；安装器要求 Debian/Ubuntu/WSL2 的 apt 软件源提供对应 Python venv/dev 包；`build.yml` 只做源码、测试和打包契约检查 |
+| macOS / Apple Silicon | Python 3.11-3.12 arm64；Torch 2.11.0 / torchaudio 2.11.0 / torchvision 0.26.0 | PyTorch 原生 `mps`（Metal）；安装器会实际创建张量、执行运算、回读并同步验证 MPS | 使用独立 `.venv-macos`；该版本绕过 Torch 2.7 在 macOS 26 上错误拒绝 MPS 的问题。YourMT3+、MuScriptor、Beat This、TransKun、Aria-AMT、ByteDance 和六声部分离的 PyTorch 主模型可选择 MPS。MIROS 的固定上游路径尚未验收 MPS，会明确拒绝而非回退。`VOCAL_SPLIT` 的 PolarFormer 是 ONNX 模型，官方 macOS ORT wheel 没有 Metal EP，因此该一条 ONNX 腿仍使用 CPU，不能宣称为全流程 Metal。 |
 | Linux / AMD/ROCm | 不提供完整七模式兼容运行时 | PolarFormer 固定依赖 ONNX Runtime `CUDAExecutionProvider` | 当前不支持；安装脚本会明确停止，不静默改用 CPU |
 | Hugging Face Space | Python 3.12.12；Torch 2.8.0 / torchaudio 2.8.0 / torchvision 0.23.0 | NumPy `>=2,<2.5`；ZeroGPU | 使用 `space/requirements.txt`；桌面 NumPy 1.26 不属于 Space 兼容组合 |
 | Google Colab | Colab 当前预装 Python/Torch | 保留预装 Torch；只安装 pinned Web/runtime 依赖 | 避免替换 Torch 导致 CUDA 运行库冲突 |
@@ -677,6 +722,23 @@ chmod +x run.sh
 ```
 
 `run.sh` 会检查虚拟环境、核心依赖、Beat This `final0`、受控 YourMT3+ 源码与五种 checkpoint、MuScriptor Small / Medium / Large、BS-RoFormer SW Fixed、Leap XE、PolarFormer、TransKun V2 Aug、Aria-AMT、ByteDance Pedal、MIROS、SoundFont 与 FluidSynth；资源缺失或身份校验失败时会调用 `install.sh`。
+
+### macOS / Apple Silicon（Metal）
+
+需要 Apple Silicon、macOS 12.3+、Homebrew、Python 3.11 或 3.12，以及 `ffmpeg` 和 `fluidsynth`：
+
+```bash
+brew install python@3.12 ffmpeg fluidsynth
+chmod +x install_macos.sh run_macos.sh
+./install_macos.sh
+./run_macos.sh
+```
+
+`install_macos.sh` 只构建 `.venv-macos`、安装 MPS 版 PyTorch 与项目依赖；它不会调用任何 `download_*` 脚本，也不会移动、下载或覆盖你已有的模型。启动时会验证 Metal 的真实张量计算，并将 `PYTORCH_ENABLE_MPS_FALLBACK=0` 固定为关闭，确保不支持的 PyTorch 算子会明确报错而不是悄悄落到 CPU。
+
+完成安装后，也可以在 Finder 中双击项目根目录的 `Music to MIDI.app` 启动，无需进入终端。该应用使用同一套 MPS 启动器；启动失败时会显示 macOS 对话框，详细日志保存在 `.runtime-macos/desktop-launch.log`。
+
+除了 `VOCAL_SPLIT` 中 PolarFormer 的 ONNX 部分以外，模型的 PyTorch 推理会使用 Metal。该 ONNX 模型在 macOS 官方 ONNX Runtime wheel 中没有 MPS/Metal provider，所以人声分离的 PolarFormer 伴奏腿仍由 CPU 执行；其余 MPS 模型不会因此回退。
 
 ### 源码直接运行
 

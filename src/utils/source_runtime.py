@@ -31,7 +31,12 @@ def _is_within(path: Path, parent: Path) -> bool:
 
 def _expected_venv_paths(project_root: Path, platform_name: str) -> tuple[Path, Path]:
     accelerator = os.environ.get("MUSIC_TO_MIDI_ACCELERATOR", "").strip().lower()
-    venv_name = "venv-xpu" if accelerator == "xpu" else "venv"
+    if accelerator == "xpu":
+        venv_name = "venv-xpu"
+    elif accelerator == "mps":
+        venv_name = ".venv-macos"
+    else:
+        venv_name = "venv"
     venv_root = project_root / venv_name
     if platform_name == "nt":
         return venv_root, venv_root / "Scripts" / "python.exe"
@@ -185,6 +190,9 @@ def source_runtime_failure_message(
     if platform_value == "nt":
         repair_command = ".\\install.bat"
         launch_command = ".\\run.bat"
+    elif os.environ.get("MUSIC_TO_MIDI_ACCELERATOR", "").strip().lower() == "mps":
+        repair_command = "./install_macos.sh"
+        launch_command = "./run_macos.sh"
     else:
         repair_command = "./install.sh"
         launch_command = "./run.sh"

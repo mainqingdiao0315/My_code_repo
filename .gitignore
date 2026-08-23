@@ -83,6 +83,8 @@ Thumbs.db
 
 # Project specific
 /models/
+/.runtime-macos/
+/.venv-macos/
 /MidiOutput/
 /runtime/
 /tools/ffmpeg/bin/

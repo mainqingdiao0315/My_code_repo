@@ -149,7 +149,7 @@ def _separator_class_for_target_device(separator_cls: Any, target_device: Option
 
 def _validate_loaded_separator_device(separator: Any, target_device: Optional[str]) -> None:
     device = str(target_device or "").strip().lower()
-    if not device.startswith(("cuda", "xpu")):
+    if not (device.startswith(("cuda", "xpu")) or device == "mps"):
         return
     model_instance = getattr(separator, "model_instance", None)
     model = getattr(model_instance, "model_run", None)

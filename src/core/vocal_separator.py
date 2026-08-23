@@ -837,6 +837,21 @@ def _resolve_onnx_providers(requested_device: Optional[str], ort_module) -> list
                 {"device_type": f"GPU.{device_id}"},
             )
         ]
+    if device_name == "mps":
+        # The official macOS ONNX Runtime wheel does not expose a Metal/MPS
+        # execution provider.  Keep the surrounding Leap XE PyTorch leg on
+        # Metal, but state this unavoidable ONNX boundary explicitly instead
+        # of pretending PolarFormer has GPU residency.
+        if "CPUExecutionProvider" not in available:
+            raise RuntimeError(
+                "Apple Metal was selected for PolarFormer, but macOS ONNX Runtime "
+                "does not expose an MPS provider and CPUExecutionProvider is unavailable"
+            )
+        logger.warning(
+            "PolarFormer uses ONNX Runtime; macOS has no MPS execution provider, "
+            "so this ONNX leg runs on CPU while the PyTorch separator remains on MPS"
+        )
+        return ["CPUExecutionProvider"]
     raise ValueError(f"Unsupported PolarFormer ONNX device: {device_name!r}")
 
 

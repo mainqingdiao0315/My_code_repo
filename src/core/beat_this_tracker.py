@@ -44,7 +44,12 @@ from src.utils.gpu_utils import (
     ensure_module_on_device,
     get_device,
 )
-from src.utils.runtime_paths import get_bundle_roots, get_runtime_data_dir, is_frozen_app
+from src.utils.runtime_paths import (
+    get_bundle_roots,
+    get_project_root,
+    get_runtime_data_dir,
+    is_frozen_app,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -90,8 +95,9 @@ def get_beat_this_checkpoint_path() -> Path:
 
     A frozen build is self-contained: it must use its bundled artifact and must
     never substitute a user-cache copy when that artifact is absent. A source
-    checkout uses the prepared application-data artifact. Neither path performs
-    a task-time download.
+    checkout first accepts the repository-local ``models/`` artifact, then
+    uses the prepared application-data artifact. Neither path performs a
+    task-time download.
     """
 
     relative = Path("models") / "beat_this" / BEAT_THIS_CHECKPOINT_NAME
@@ -102,6 +108,9 @@ def get_beat_this_checkpoint_path() -> Path:
             if candidate.is_file():
                 return candidate
         return roots[-1] / relative
+    local_candidate = get_project_root() / relative
+    if local_candidate.is_file():
+        return local_candidate
     return get_runtime_data_dir() / "models" / "beat_this" / BEAT_THIS_CHECKPOINT_NAME
 
 
@@ -502,7 +511,7 @@ class BeatThisTracker:
             )
         except Exception as exc:
             raise RuntimeError(f"Beat This final0 model loading failed: {exc}") from exc
-        if device.startswith(("cuda", "xpu")):
+        if device.startswith(("cuda", "xpu")) or device == "mps":
             model = getattr(self._tracker, "model", None)
             if model is None:
                 raise RuntimeError(

@@ -561,6 +561,16 @@ class MirosTranscriber:
         self._check_cancelled()
         device = get_device(self.config.use_gpu, self.config.gpu_device)
         ensure_accelerator_runtime_compatibility(device)
+        if device == "mps":
+            # The pinned MIROS source contains an accelerator-specific
+            # Flash/MusicFM path validated for CUDA and XPU only.  Do not let
+            # its child process fall through to a misleading CPU or generic
+            # device error when the desktop launcher explicitly requested
+            # Metal.
+            raise RuntimeError(
+                "MIROS 当前固定源码尚未验证 Apple Metal (MPS)；"
+                "请选择 YourMT3+ 或 MuScriptor 以使用 Metal 推理。"
+            )
 
         input_path = Path(audio_path).resolve()
         out_path = Path(output_path).resolve()

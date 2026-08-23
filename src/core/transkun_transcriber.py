@@ -315,9 +315,12 @@ class TranskunTranscriber:
         if preferred.startswith("xpu"):
             ensure_accelerator_runtime_compatibility(preferred)
             return preferred
+        if preferred == "mps":
+            ensure_accelerator_runtime_compatibility(preferred)
+            return preferred
         if preferred != "cpu":
             raise RuntimeError(
-                "TransKun 当前仅支持 CPU、CUDA 或 Intel XPU，"
+                "TransKun 当前仅支持 CPU、CUDA、Apple Metal (MPS) 或 Intel XPU，"
                 f"检测到不受支持的设备 {preferred}。"
             )
         return "cpu"

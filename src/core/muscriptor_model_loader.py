@@ -311,6 +311,32 @@ def _open_safetensors_source(weights_path: str | Path, target_device):
     )
 
 
+def _devices_match_for_loading(actual_device, target_device) -> bool:
+    """Compare model placement while normalizing PyTorch's MPS notation.
+
+    Apple Silicon exposes one MPS device. ``torch.device("mps")`` is the
+    requested device form used by the upstream builder, whereas parameters
+    created on it are reported as ``mps:0``. They must be accepted as the same
+    destination before checkpoint tensors are copied.
+    """
+
+    if actual_device.type != target_device.type:
+        return False
+    if target_device.type == "mps":
+        return True
+    return actual_device == target_device
+
+
+def _unexpected_state_device_keys(model, target_device) -> list[str]:
+    """Return state entries that are not on the requested logical device."""
+
+    return sorted(
+        name
+        for name, tensor in model.state_dict().items()
+        if not _devices_match_for_loading(tensor.device, target_device)
+    )
+
+
 def _copy_safetensors_source_in_place(model, source, target_device, reader_backend: str) -> int:
     """Validate and copy one tensor at a time from an already-open source."""
 
@@ -366,7 +392,9 @@ def _copy_safetensors_source_in_place(model, source, target_device, reader_backe
         # Upstream _build_model(device) constructs the transformer on the
         # requested accelerator but leaves a small conditioner projection
         # on CPU until its final model.to(device) call after state loading.
-        if target.device.type != "cpu" and target.device != target_device:
+        if target.device.type != "cpu" and not _devices_match_for_loading(
+            target.device, target_device
+        ):
             raise RuntimeError(
                 "MuScriptor model parameter is on the wrong device before loading: "
                 f"key={target_key}, expected={target_device} or cpu, "
@@ -447,9 +475,7 @@ def load_muscriptor_model_memory_bounded(
         model.eval()
         tensor_count = _load_safetensors_state_in_place(model, checkpoint, target_device)
     model.to(target_device)
-    wrong_devices = sorted(
-        name for name, tensor in model.state_dict().items() if tensor.device != target_device
-    )
+    wrong_devices = _unexpected_state_device_keys(model, target_device)
     if wrong_devices:
         raise RuntimeError(
             "MuScriptor model did not finish moving to the requested device: "

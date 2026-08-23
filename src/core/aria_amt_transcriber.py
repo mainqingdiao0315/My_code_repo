@@ -59,7 +59,7 @@ ARIA_AMT_ONSET_VELOCITY_TOKEN_START = 392
 ARIA_AMT_ONSET_VELOCITY_TOKEN_END = 3418
 
 
-def _setup_aria_decoder_cache_on_xpu(
+def _setup_aria_decoder_cache_on_accelerator(
     decoder,
     *,
     device: str,
@@ -74,8 +74,11 @@ def _setup_aria_decoder_cache_on_xpu(
     from amt.inference.model import KVCache
 
     target = torch.device(device)
-    if target.type != "xpu":
-        raise ValueError(f"Aria-AMT XPU cache requested for non-XPU device: {target}")
+    if target.type not in {"xpu", "mps"}:
+        raise ValueError(
+            "Aria-AMT explicit decoder cache requires XPU or MPS, "
+            f"got {target}"
+        )
     decoder.causal_mask = torch.tril(torch.ones(max_seq_len, max_seq_len, dtype=torch.bool)).to(
         target
     )
@@ -94,6 +97,27 @@ def _setup_aria_decoder_cache_on_xpu(
             head_dim=decoder.n_state // decoder.n_head,
             dtype=dtype,
         ).to(target)
+
+
+def _setup_aria_decoder_cache_on_xpu(
+    decoder,
+    *,
+    device: str,
+    batch_size: int,
+    max_seq_len: int,
+    dtype,
+    max_audio_len: int = 1500,
+) -> None:
+    """Backward-compatible XPU entry point for the generic cache setup."""
+
+    _setup_aria_decoder_cache_on_accelerator(
+        decoder,
+        device=device,
+        batch_size=batch_size,
+        max_seq_len=max_seq_len,
+        dtype=dtype,
+        max_audio_len=max_audio_len,
+    )
 
 
 def _recalculate_aria_token_ids_on_device(
@@ -170,14 +194,16 @@ def _process_aria_segments_on_device(
     Aria-AMT's fixed upstream revision hard-codes ``Tensor.cuda()`` inside
     ``process_segments``.  The algorithm below mirrors that function and calls
     the same upstream decoding helpers, while every constructed tensor is
-    placed on the one validated XPU device.
+    placed on the one validated non-CUDA accelerator device.
     """
 
     import torch
 
     target = torch.device(device)
-    if target.type != "xpu":
-        raise ValueError(f"explicit Aria segment device must be XPU, got {target}")
+    if target.type not in {"xpu", "mps"}:
+        raise ValueError(
+            "explicit Aria segment device must be XPU or MPS, " f"got {target}"
+        )
 
     with torch.inference_mode():
         token_column_indices = torch.arange(
@@ -347,15 +373,15 @@ class AriaAmtTranscriber:
         # Preserve the historical direct-construction contract used by callers
         # that do not provide Config: Aria-AMT was CUDA-only and selected cuda:0.
         # The application pipeline always provides Config and therefore uses
-        # the shared CUDA/XPU device resolver.
+        # the shared CUDA/MPS/XPU device resolver.
         device = (
             get_device(self.config.use_gpu, self.config.gpu_device)
             if self._config_explicit
             else "cuda:0"
         )
-        if not device.startswith(("cuda", "xpu")):
+        if not (device.startswith(("cuda", "xpu")) or device == "mps"):
             raise RuntimeError(
-                "Aria-AMT 需要 CUDA 或 Intel XPU 加速器；"
+                "Aria-AMT 需要 CUDA、Apple Metal (MPS) 或 Intel XPU 加速器；"
                 f"当前显式设备为 {device}，不会静默切换运行时"
             )
         if device.startswith("cuda"):
@@ -528,7 +554,7 @@ class AriaAmtTranscriber:
                 model.cuda()
             else:
                 model.to(device)
-                _setup_aria_decoder_cache_on_xpu(
+                _setup_aria_decoder_cache_on_accelerator(
                     model.decoder,
                     device=device,
                     batch_size=1,

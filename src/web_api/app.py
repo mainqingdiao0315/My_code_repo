@@ -292,8 +292,11 @@ def _capabilities(
         detected = get_accelerator_type()
         requested = os.environ.get("MUSIC_TO_MIDI_ACCELERATOR", "").strip().lower()
         accelerator = requested or detected
-        if accelerator not in {"cuda", "xpu"}:
-            raise RuntimeError("完整工作流需要 CUDA 或 Intel XPU，" f"当前检测结果为 {detected!r}")
+        if accelerator not in {"cuda", "mps", "xpu"}:
+            raise RuntimeError(
+                "完整工作流需要 CUDA、Apple Metal (MPS) 或 Intel XPU，"
+                f"当前检测结果为 {detected!r}"
+            )
         if requested and requested != detected:
             raise RuntimeError(
                 "MUSIC_TO_MIDI_ACCELERATOR 与当前 PyTorch 运行时不一致: "

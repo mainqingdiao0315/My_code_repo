@@ -82,6 +82,43 @@ def test_accepts_isolated_xpu_venv_and_reports_its_exact_repair_path(
     assert str(python) in failure
 
 
+def test_accepts_isolated_mps_venv_and_reports_macos_scripts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project_root = tmp_path / "project"
+    venv_root = project_root / ".venv-macos"
+    python = venv_root / "bin" / "python"
+    package_root = venv_root / "lib" / "python3.11" / "site-packages" / "muscriptor"
+    python.parent.mkdir(parents=True)
+    python.touch()
+    package_root.mkdir(parents=True)
+    (venv_root / "pyvenv.cfg").write_text(
+        "include-system-site-packages = false\n", encoding="utf-8"
+    )
+    monkeypatch.setenv("MUSIC_TO_MIDI_ACCELERATOR", "mps")
+    monkeypatch.setattr(source_runtime, "validate_muscriptor_runtime_identity", lambda _root: "")
+
+    error = source_runtime.validate_source_runtime_identity(
+        project_root,
+        package_root=package_root,
+        executable=python,
+        prefix=venv_root,
+        base_prefix=project_root / "base-python",
+        platform_name="posix",
+        frozen=False,
+    )
+
+    assert error == ""
+    failure = source_runtime.source_runtime_failure_message(
+        "broken runtime",
+        project_root,
+        platform_name="posix",
+    )
+    assert str(python) in failure
+    assert "./install_macos.sh" in failure
+    assert "./run_macos.sh" in failure
+
+
 @pytest.mark.parametrize("version_info", ((3, 10), (3, 13), (4, 0)))
 def test_rejects_unsupported_source_python_versions(
     tmp_path: Path,

@@ -7,8 +7,10 @@ import torch
 from safetensors.torch import save_file
 
 from src.core.muscriptor_model_loader import (
+    _devices_match_for_loading,
     _load_safetensors_state_in_place,
     _safetensors_open_kwargs,
+    _unexpected_state_device_keys,
 )
 
 
@@ -27,6 +29,21 @@ def test_xpu_uses_safetensors_pread_without_changing_other_accelerators(capsys):
         "Loading MuScriptor checkpoint with safetensors backend=pread on xpu:0"
         in capsys.readouterr().out
     )
+
+
+def test_mps_loading_device_check_accepts_pytorchs_mps_zero_notation():
+    assert _devices_match_for_loading(torch.device("mps:0"), torch.device("mps"))
+    assert not _devices_match_for_loading(torch.device("cpu"), torch.device("mps"))
+
+    class FakeModel:
+        @staticmethod
+        def state_dict():
+            return {
+                "on_mps": type("Tensor", (), {"device": torch.device("mps:0")})(),
+                "on_cpu": type("Tensor", (), {"device": torch.device("cpu")})(),
+            }
+
+    assert _unexpected_state_device_keys(FakeModel(), torch.device("mps")) == ["on_cpu"]
 
 
 def test_xpu_opens_pread_source_before_allocating_the_unified_memory_model(

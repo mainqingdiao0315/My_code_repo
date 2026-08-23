@@ -338,12 +338,53 @@ def ensure_xpu_runtime_compatibility(device: str) -> None:
         raise RuntimeError(f"Intel XPU 运行时探针失败 ({device}): {exc}") from exc
 
 
+def ensure_mps_runtime_compatibility(device: str) -> None:
+    """Prove that the selected Apple Metal device can execute PyTorch work.
+
+    ``torch.backends.mps.is_available()`` only establishes that the backend was
+    compiled and a compatible macOS device was discovered.  Run a tiny kernel,
+    read it back to CPU and synchronize before accepting MPS for inference.
+    This catches an incomplete macOS PyTorch installation at startup instead of
+    failing after a large checkpoint has been loaded.
+    """
+
+    if str(device) != "mps":
+        return
+
+    torch = _get_torch()
+    if torch is None:
+        raise RuntimeError("已请求 Apple Metal (MPS)，但 PyTorch 无法导入")
+    mps_backend = getattr(getattr(torch, "backends", None), "mps", None)
+    if mps_backend is None or not bool(mps_backend.is_available()):
+        raise RuntimeError(
+            "已请求 Apple Metal (MPS)，但 torch.backends.mps.is_available() 为 False；"
+            "请安装 macOS arm64 版 PyTorch，并确认本机为 Apple Silicon 和 macOS 12.3 或更高版本"
+        )
+
+    try:
+        result = torch.ones(1, device="mps").add(1)
+        if result.device.type != "mps":
+            raise RuntimeError(f"MPS 张量探针落在错误设备: actual={result.device}")
+        observed = float(result.cpu().item())
+        if observed != 2.0:
+            raise RuntimeError(f"MPS 张量探针结果无效: {observed!r}")
+        synchronize = getattr(getattr(torch, "mps", None), "synchronize", None)
+        if callable(synchronize):
+            synchronize()
+    except Exception as exc:
+        if isinstance(exc, RuntimeError) and str(exc).startswith("MPS"):
+            raise
+        raise RuntimeError(f"Apple Metal (MPS) 运行时探针失败: {exc}") from exc
+
+
 def ensure_accelerator_runtime_compatibility(device: str) -> None:
-    """Validate the explicitly selected CUDA or XPU accelerator runtime."""
+    """Validate the explicitly selected CUDA, MPS or XPU accelerator runtime."""
 
     normalized = str(device)
     if normalized.startswith("cuda"):
         ensure_cuda_runtime_compatibility(normalized)
+    elif normalized == "mps":
+        ensure_mps_runtime_compatibility(normalized)
     elif normalized.startswith("xpu"):
         ensure_xpu_runtime_compatibility(normalized)
 
@@ -361,7 +402,11 @@ def ensure_module_on_device(module, device: str, label: str) -> None:
         seen += 1
         actual = tensor.device
         same_type = actual.type == expected.type
-        same_index = expected.type == "cpu" or actual.index == expected.index
+        # ``torch.device("mps")`` has no explicit index, while PyTorch reports
+        # every real MPS tensor as ``mps:0``. They refer to the same single
+        # Apple Metal device, so comparing raw indices would reject a model
+        # that is correctly and fully resident on MPS.
+        same_index = expected.type in {"cpu", "mps"} or actual.index == expected.index
         if not (same_type and same_index):
             wrong.append(f"{name or '<unnamed>'}={actual}")
             if len(wrong) >= 8:
