@@ -11,9 +11,8 @@ from src.utils.audio_utils import get_supported_formats, is_supported_format
 
 
 def _display_file_name(file_path: str) -> str:
-    """Return the final path component for Windows or POSIX-style paths."""
-    normalized = str(file_path).replace("\\", "/").rstrip("/")
-    return normalized.rsplit("/", 1)[-1] if normalized else ""
+    """Return the final path component for a POSIX path."""
+    return str(file_path).rstrip("/").rsplit("/", 1)[-1]
 
 
 class DropZoneWidget(QWidget):

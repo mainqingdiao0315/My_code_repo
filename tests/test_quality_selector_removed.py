@@ -44,22 +44,3 @@ def test_desktop_track_panel_no_longer_exposes_quality_behavior_hint():
 
     assert not hasattr(panel, "quality_hint_label")
     assert not hasattr(panel, "get_quality_behavior")
-
-
-def test_space_and_colab_no_longer_expose_quality_switching():
-    space_source = Path("space/app.py").read_text(encoding="utf-8")
-    colab_source = Path("colab_notebook.ipynb").read_text(encoding="utf-8")
-    combined_source = space_source + "\n" + colab_source
-
-    assert "quality_radio" not in combined_source
-    assert "config.transcription_quality" not in combined_source
-    assert '["fast", "balanced", "best"]' not in combined_source
-
-
-def test_user_docs_no_longer_mention_fast_balanced_best_selector():
-    readme = Path("README.md").read_text(encoding="utf-8")
-    space_readme = Path("space/README.md").read_text(encoding="utf-8")
-
-    assert "fast / balanced / best" not in readme
-    assert "fast/balanced/best" not in readme
-    assert "转写质量" not in space_readme

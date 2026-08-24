@@ -85,7 +85,6 @@ class CancellationLifecycleTests(unittest.TestCase):
 
     def test_route_components_do_not_erase_pre_entry_cancel(self):
         from src.core.bytedance_piano_transcriber import ByteDancePianoTranscriber
-        from src.core.miros_transcriber import MirosTranscriber
         from src.core.transkun_transcriber import TranskunTranscriber
         from src.core.transkun_v2_aug_transcriber import TranskunV2AugTranscriber
         from src.core.vocal_separator import VocalSeparator
@@ -131,16 +130,6 @@ class CancellationLifecycleTests(unittest.TestCase):
                 with self.assertRaises(InterruptedError):
                     transkun_v2_aug.transcribe(str(audio_path), str(output_path))
 
-            miros = MirosTranscriber()
-            miros.cancel()
-            with (
-                mock.patch.object(miros, "_repo_dir", return_value=root),
-                mock.patch.object(miros, "_entrypoint_path", return_value=root / "run.py"),
-                mock.patch.object(miros, "get_unavailable_reason", return_value=""),
-            ):
-                with self.assertRaises(InterruptedError):
-                    miros.transcribe_to_midi(str(audio_path), str(output_path))
-
             vocal = VocalSeparator()
             vocal.cancel()
             with self.assertRaises(InterruptedError):
@@ -152,7 +141,6 @@ class CancellationLifecycleTests(unittest.TestCase):
         pipeline._active_separator = mock.Mock()
         for name in (
             "yourmt3_transcriber",
-            "miros_transcriber",
             "muscriptor_transcriber",
             "aria_amt_transcriber",
             "bytedance_piano_transcriber",

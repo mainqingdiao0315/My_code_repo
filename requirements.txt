@@ -1,10 +1,10 @@
-# Music to MIDI - Python 依赖
-# 默认转写引擎：YourMT3+ MoE；MuScriptor Large / MIROS 为可选多乐器后端
+# Music to MIDI - Apple Silicon / Metal 依赖
+# 多乐器后端：YourMT3+ 与 MuScriptor
 
 # PyTorch 核心（三件套版本必须匹配）
-torch==2.7.0
-torchaudio==2.7.0
-torchvision==0.22.0       # onnx2torch 需要 torchvision C++ 算子
+torch==2.11.0
+torchaudio==2.11.0
+torchvision==0.26.0       # onnx2torch 需要 torchvision C++ 算子
 
 # NumPy
 numpy>=1.26.0,<2
@@ -37,16 +37,12 @@ chardet>=5,<6
 
 # 钢琴专用转写
 transkun==2.0.1
-# ncls 0.0.70 has no Windows CPython wheels and otherwise requires local
-# C++ build tools. 0.0.68 is the newest release with official cp311 Windows
-# wheels and provides the FNCLS API used by TransKun 2.0.1.
+# ncls 0.0.68 provides the FNCLS API used by TransKun 2.0.1.
 ncls==0.0.68
 # ncls 0.0.68 still imports pkg_resources; setuptools 82+ removed it.
 setuptools==80.10.2
 # aria-amt is installed separately with --no-deps after the pinned
-# PyTorch/torchaudio runtime is in place. Upstream currently declares
-# torchaudio<=2.5, which conflicts with the CUDA 12.8 runtime required
-# for RTX 50-series GPUs.
+# Apple Metal PyTorch/torchaudio runtime is in place.
 ariautils @ https://github.com/EleutherAI/aria-utils/archive/93da092204e5b1189ed8e0259f6156266fd086a7.zip
 safetensors>=0.4.0,<1
 orjson>=3.9.0,<4
@@ -68,16 +64,15 @@ PyQt6-Qt6>=6.6.0,<7
 PyQt6-sip>=13.6.0,<14
 
 # 人声分离 / 六声部分离（BS-RoFormer / BS-RoFormer SW）
-# audio-separator 由 install.ps1 / install.sh 单独安装，并锁定到兼容的 no-deps 组合
-onnxruntime-gpu==1.23.2; platform_system != "Darwin"
-onnxruntime==1.23.2; platform_system == "Darwin"
+# audio-separator 由平台安装脚本单独安装，并锁定到兼容的 no-deps 组合
+onnxruntime==1.23.2
 
 # 工具
 tqdm>=4.66.0,<5
 pyyaml>=6.0.0,<7
 psutil>=5.9.0,<8
 
-# MuScriptor 的固定公共提交由 install.ps1 / install.sh 以 --no-deps
+# MuScriptor 的固定公共提交由平台安装脚本以 --no-deps
 # 单独安装，避免其依赖解析器改写固定的 Torch 运行时；这里显式满足
 # v0.3.0 的其余官方运行依赖，版本不得低于上游元数据要求。
 fastapi==0.136.3

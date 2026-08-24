@@ -5,22 +5,11 @@
 import sys
 import os
 import logging
-import multiprocessing
 import warnings
-import argparse
-import json
-import traceback
-import types
-from contextlib import contextmanager
-from importlib.machinery import ModuleSpec
-from pathlib import Path
 
 
 def _is_web_api_runtime() -> bool:
-    return "--web-api" in sys.argv or (
-        getattr(sys, "frozen", False)
-        and Path(sys.executable).stem.casefold() in {"musictomidibackend", "musictomidibackendxpu"}
-    )
+    return "--web-api" in sys.argv
 
 
 _IS_WEB_API_RUNTIME = _is_web_api_runtime()
@@ -33,11 +22,9 @@ if __name__ == "__main__":
     require_source_runtime_identity()
 
 from src import __version__
-from src.utils.midi_output import validate_midi_output
 from src.utils.runtime_paths import (
     activate_audio_separator_runtime,
     bootstrap_runtime_environment,
-    get_bundle_roots,
     get_logs_dir,
 )
 from src.utils.warnings_filter import ensure_standard_streams
@@ -50,7 +37,7 @@ if not _IS_WEB_API_RUNTIME:
     os.environ["TF_ENABLE_ONEDNN_OPTS"] = "0"
     os.environ["ABSL_MIN_LOG_LEVEL"] = "2"
 
-# PyInstaller windowed/portable 模式下标准流可能为 None，先补成安全可写流
+# Normalize standard streams before localized CLI or logging output.
 ensure_standard_streams()
 
 # 预先注入 bundled ffmpeg/bin 到 PATH，供 librosa/audioread/subprocess 使用
@@ -72,110 +59,13 @@ if not _IS_WEB_API_RUNTIME:
 from src.utils.logger import setup_logger
 from src.utils.warnings_filter import setup_chinese_environment
 
-_BUNDLED_VC_RUNTIME_HANDLES: list[object] = []
-
-
-def _preload_bundled_windows_vc_runtime() -> None:
-    """Load the bundle's coherent VC runtime before Qt can load its older copies."""
-    if os.name != "nt" or not getattr(sys, "frozen", False):
-        return
-    if _BUNDLED_VC_RUNTIME_HANDLES:
-        return
-
-    import ctypes
-
-    bundle_roots = [root for root in get_bundle_roots() if root.is_dir()]
-    runtime_root = next(
-        (
-            root
-            for root in bundle_roots
-            if all(
-                (root / dll_name).is_file()
-                for dll_name in (
-                    "msvcp140.dll",
-                    "vcruntime140.dll",
-                    "vcruntime140_1.dll",
-                )
-            )
-        ),
-        None,
-    )
-    if runtime_root is None:
-        searched = ", ".join(str(root) for root in bundle_roots) or "<none>"
-        raise RuntimeError(
-            "Portable bundle is missing its required Visual C++ runtime DLL set "
-            f"(msvcp140.dll, vcruntime140.dll, vcruntime140_1.dll); searched: {searched}"
-        )
-
-    for dll_name in (
-        "msvcp140.dll",
-        "vcruntime140.dll",
-        "vcruntime140_1.dll",
-    ):
-        dll_path = runtime_root / dll_name
-        try:
-            handle = ctypes.WinDLL(str(dll_path))
-        except OSError as exc:
-            raise RuntimeError(
-                f"Failed to load required bundled Visual C++ runtime: {dll_path}"
-            ) from exc
-        _BUNDLED_VC_RUNTIME_HANDLES.append(handle)
-
-
 def _prepare_torch_runtime_before_pyqt() -> None:
     """Load every required desktop native runtime before importing PyQt.
 
-    Importing ONNX Runtime after QtMultimedia or after a real ByteDance CUDA
-    inference can fail on Windows with ``DLL initialization routine failed``.
-    Keeping the native load order deterministic here lets the same long-lived
-    GUI process run PyTorch piano backends and later run ONNX separation.
+    Keeping the native load order deterministic lets the same long-lived GUI
+    process run PyTorch piano backends and later run ONNX separation.
     """
-    _preload_bundled_windows_vc_runtime()
-    # 修复 Windows 特殊路径（中文用户名、空格、括号等）下 PyTorch DLL 加载失败的问题
-    # 必须在任何 import torch 之前执行
-    import platform as _plat
-
-    if _plat.system() == "Windows":
-        try:
-            import importlib.util as _ilu
-            import re as _re
-
-            _spec = _ilu.find_spec("torch")
-            if _spec and _spec.origin:
-                _torch_lib = os.path.join(os.path.dirname(_spec.origin), "lib")
-                if os.path.isdir(_torch_lib) and _re.search(
-                    r"[\s\(\)\[\]{}]|[^\x00-\x7F]", _torch_lib
-                ):
-                    import ctypes as _ct
-                    import glob as _gl
-
-                    # 获取 8.3 短路径名
-                    _buf = _ct.create_unicode_buffer(512)
-                    _ret = _ct.windll.kernel32.GetShortPathNameW(_torch_lib, _buf, 512)
-                    _short = _buf.value if 0 < _ret < 512 else _torch_lib
-                    # 注入 PATH
-                    _path = os.environ.get("PATH", "")
-                    if _short not in _path:
-                        os.environ["PATH"] = _short + os.pathsep + _path
-                    os.add_dll_directory(_short)
-                    # 预加载 VC++ 运行时
-                    for _vcrt in ("vcruntime140.dll", "msvcp140.dll", "vcruntime140_1.dll"):
-                        try:
-                            _ct.CDLL(_vcrt)
-                        except OSError:
-                            pass
-                    # 用短路径预加载所有 torch DLL
-                    _k32 = _ct.WinDLL("kernel32.dll", use_last_error=True)
-                    _k32.LoadLibraryW.restype = _ct.c_void_p
-                    for _dll in sorted(_gl.glob(os.path.join(_short, "*.dll"))):
-                        try:
-                            _k32.LoadLibraryW(_dll)
-                        except Exception:
-                            pass
-        except Exception as e:
-            logging.getLogger(__name__).debug("Windows torch DLL 预加载失败: %s", e)
-
-    # 在 PyQt6 之前预加载 torch，避免 PyQt6 DLL 与 torch DLL 冲突（WinError 1114）
+    # 在 PyQt6 之前预加载 torch/torchaudio，尽早暴露原生运行时问题。
     try:
         import torch  # noqa: F401
 
@@ -183,15 +73,11 @@ def _prepare_torch_runtime_before_pyqt() -> None:
         # setter；项目转写器显式读取流水线生成的 WAV，不依赖可变全局状态。
         import torchaudio  # noqa: F401
     except Exception as e:
-        if getattr(sys, "frozen", False):
-            raise RuntimeError(
-                "Portable torch/torchaudio runtime failed before PyQt startup"
-            ) from e
         logging.getLogger(__name__).debug("torch 预加载失败（将在需要时重试）: %s", e)
 
     # audio-separator is a required desktop component, not an optional route.
     # Bind its ONNX Runtime before PyQt/QtMultimedia can load a conflicting
-    # native dependency and before any CUDA model initializes cuDNN kernels.
+    # native dependency before the Metal models are initialized.
     try:
         activate_audio_separator_runtime()
         import onnxruntime  # noqa: F401
@@ -224,13 +110,13 @@ def _run_self_test(
         if transcriber_cls is None:
             from src.core.yourmt3_transcriber import YourMT3Transcriber as transcriber_cls
 
-        logger.info(t("startup.portable_self_test_starting"))
+        logger.info(t("startup.self_test_starting"))
         if not transcriber_cls.is_available():
             reason_getter = getattr(transcriber_cls, "get_unavailable_reason", None)
             reason = (
                 reason_getter() if callable(reason_getter) else t("startup.yourmt3_unavailable")
             )
-            logger.error(t("startup.portable_self_test_failed", reason=reason))
+            logger.error(t("startup.self_test_failed", reason=reason))
             _emit_self_test_message(reason)
             return 1
 
@@ -249,71 +135,17 @@ def _run_self_test(
                 if callable(unload_model):
                     unload_model()
 
-        logger.info(t("startup.portable_self_test_passed"))
+        logger.info(t("startup.self_test_passed"))
         _emit_self_test_message(success_message)
         return 0
     except Exception as e:
-        logger.error(t("startup.portable_self_test_exception", error=e), exc_info=True)
+        logger.error(t("startup.self_test_exception", error=e), exc_info=True)
         _emit_self_test_message(f"SELF-TEST FAILED: {e}")
         return 1
 
 
-def _run_gui_package_self_test() -> int:
-    """Validate the frozen GUI accelerator stack without claiming device execution."""
-    setup_chinese_environment()
-    logger = setup_logger(log_dir=str(get_logs_dir()), level=logging.DEBUG)
-    try:
-        accelerator = os.environ.get("MUSIC_TO_MIDI_ACCELERATOR", "").strip().lower()
-        if accelerator not in {"cuda", "xpu"}:
-            raise RuntimeError(
-                "GUI package self-test requires an explicit "
-                "MUSIC_TO_MIDI_ACCELERATOR=cuda or xpu"
-            )
-
-        _prepare_torch_runtime_before_pyqt()
-        from PyQt6.QtWidgets import QApplication  # noqa: F401
-
-        import onnxruntime as ort
-        import torch
-        from audio_separator.separator import Separator  # noqa: F401
-
-        torch_version = str(getattr(torch, "__version__", ""))
-        expected_torch_marker = "+cu128" if accelerator == "cuda" else "+xpu"
-        if expected_torch_marker not in torch_version.lower():
-            raise RuntimeError(
-                f"Packaged torch {torch_version or '<unknown>'} is not the expected "
-                f"{accelerator.upper()} build ({expected_torch_marker})"
-            )
-
-        providers = ort.get_available_providers()
-        expected_provider = (
-            "CUDAExecutionProvider" if accelerator == "cuda" else "OpenVINOExecutionProvider"
-        )
-        if expected_provider not in providers:
-            raise RuntimeError(
-                f"Packaged ONNX Runtime did not expose {expected_provider}: " + ", ".join(providers)
-            )
-
-        logger.info(
-            "GUI package self-test passed without accelerator device execution: "
-            "accelerator=%s torch=%s providers=%s",
-            accelerator,
-            torch_version,
-            providers,
-        )
-        _emit_self_test_message(
-            "SELF-TEST OK: packaged GUI + Qt + ONNX Runtime "
-            f"{accelerator.upper()} stack (device not executed)"
-        )
-        return 0
-    except Exception as exc:
-        logger.error("GUI package self-test failed: %s", exc, exc_info=True)
-        _emit_self_test_message(f"SELF-TEST FAILED: packaged GUI accelerator stack: {exc}")
-        return 1
-
-
 def _run_gui_runtime_self_test() -> int:
-    """Validate the frozen GUI/Qt/ONNX Runtime load order used by separation modes."""
+    """Validate the GUI/Qt/ONNX Runtime load order used by separation modes."""
     setup_chinese_environment()
     logger = setup_logger(log_dir=str(get_logs_dir()), level=logging.DEBUG)
     try:
@@ -328,40 +160,27 @@ def _run_gui_runtime_self_test() -> int:
             get_device,
         )
 
-        requested = os.environ.get("MUSIC_TO_MIDI_ACCELERATOR", "").strip().lower()
         detected = get_accelerator_type()
-        accelerator = requested or detected
-        if accelerator not in {"cuda", "xpu"}:
+        if detected != "mps":
             raise RuntimeError(
-                "GUI runtime self-test requires CUDA or Intel XPU, "
-                f"but detected {detected!r} (requested={requested or '<auto>'})"
-            )
-        if requested and detected != requested:
-            raise RuntimeError(
-                "Packaged accelerator does not match MUSIC_TO_MIDI_ACCELERATOR: "
-                f"requested={requested}, detected={detected}"
+                "GUI runtime self-test requires Apple Metal (MPS), "
+                f"but detected {detected!r}"
             )
         device = get_device(prefer_gpu=True, gpu_index=0)
-        if not device.startswith(f"{accelerator}:"):
-            raise RuntimeError(f"Expected {accelerator}:0 runtime device, got {device}")
+        if device != "mps":
+            raise RuntimeError(f"Expected mps runtime device, got {device}")
         ensure_accelerator_runtime_compatibility(device)
         providers = ort.get_available_providers()
-        expected_provider = (
-            "CUDAExecutionProvider" if accelerator == "cuda" else "OpenVINOExecutionProvider"
-        )
-        if expected_provider not in providers:
+        if "CPUExecutionProvider" not in providers:
             raise RuntimeError(
-                f"Packaged ONNX Runtime did not expose {expected_provider}: " + ", ".join(providers)
+                "ONNX Runtime did not expose CPUExecutionProvider: " + ", ".join(providers)
             )
         logger.info(
-            "GUI runtime self-test passed: accelerator=%s device=%s providers=%s",
-            accelerator,
+            "GUI runtime self-test passed: accelerator=mps device=%s providers=%s",
             device,
             providers,
         )
-        _emit_self_test_message(
-            "SELF-TEST OK: GUI + Qt + ONNX Runtime " f"{accelerator.upper()} load order"
-        )
+        _emit_self_test_message("SELF-TEST OK: GUI + Qt + Apple MPS + ONNX Runtime load order")
         return 0
     except Exception as exc:
         logger.error("GUI runtime self-test failed: %s", exc, exc_info=True)
@@ -369,116 +188,8 @@ def _run_gui_runtime_self_test() -> int:
         return 1
 
 
-@contextmanager
-def _temporary_onnxruntime_stub():
-    existing = sys.modules.get("onnxruntime")
-    if existing is not None:
-        yield
-        return
-
-    stub = types.ModuleType("onnxruntime")
-    stub.__dict__.update(
-        {
-            "__version__": "0.0",
-            "__path__": [],
-            "get_available_providers": lambda: [],
-            "SessionOptions": type("SessionOptions", (), {}),
-            "InferenceSession": type("InferenceSession", (), {}),
-        }
-    )
-    stub.__spec__ = ModuleSpec("onnxruntime", loader=None, is_package=True)
-    sys.modules["onnxruntime"] = stub
-    try:
-        yield
-    finally:
-        if sys.modules.get("onnxruntime") is stub:
-            sys.modules.pop("onnxruntime", None)
-
-
-def _run_miros_worker(argv=None) -> int:
-    """Run bundled MIROS transcription without opening the GUI."""
-    parser = argparse.ArgumentParser(description="Internal MIROS worker")
-    parser.add_argument("-i", "--input", required=True)
-    parser.add_argument("-o", "--output", required=True)
-    parser.add_argument("--status-json")
-    parser.add_argument("--events-jsonl")
-    args = parser.parse_args(argv)
-
-    def write_status(payload) -> None:
-        if not args.status_json:
-            return
-        status_path = Path(args.status_json)
-        status_path.parent.mkdir(parents=True, exist_ok=True)
-        status_path.write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
-
-    repo_path_added = False
-    repo_dir = os.getcwd()
-    try:
-        input_path = Path(args.input)
-        if not input_path.is_file():
-            raise FileNotFoundError(f"MIROS input audio does not exist: {input_path}")
-
-        if repo_dir not in sys.path:
-            sys.path.insert(0, repo_dir)
-            repo_path_added = True
-
-        # torchmetrics imports optional DNSMOS audio metrics during Lightning import.
-        # MIROS inference does not use those metrics, so keep onnxruntime isolated
-        # while importing the upstream transcribe module.
-        with _temporary_onnxruntime_stub():
-            from src.core.miros_stream_worker import run_miros_stream_worker
-
-            run_miros_stream_worker(
-                repo_dir,
-                input_path,
-                args.output,
-                args.events_jsonl,
-            )
-        output_path = validate_midi_output(args.output, "MIROS worker")
-        write_status(
-            {
-                "ok": True,
-                "output": str(output_path),
-                "output_exists": output_path.exists(),
-                "output_size": output_path.stat().st_size if output_path.exists() else None,
-            }
-        )
-        return 0
-    except Exception as exc:
-        failure_status = {
-            "ok": False,
-            "error": str(exc),
-            "traceback": traceback.format_exc(),
-        }
-        try:
-            write_status(failure_status)
-        except Exception as status_exc:
-            print(
-                f"MIROS worker failed: {exc}; also failed to write status: {status_exc}",
-                file=sys.stderr,
-            )
-            logging.getLogger(__name__).error(
-                "MIROS worker failed and status write failed: %s",
-                status_exc,
-                exc_info=True,
-            )
-        print(f"MIROS worker failed: {exc}", file=sys.stderr)
-        logging.getLogger(__name__).error("MIROS worker failed: %s", exc, exc_info=True)
-        return 1
-    finally:
-        if repo_path_added:
-            try:
-                sys.path.remove(repo_dir)
-            except ValueError:
-                pass
-
-
 def main():
     """主入口函数"""
-    multiprocessing.freeze_support()
     from src.model_profile_runtime_probe import (
         MODEL_PROFILE_RUNTIME_PROBE_SWITCH,
         run_model_profile_runtime_probe,
@@ -495,25 +206,6 @@ def main():
             exit_code = 2
         else:
             exit_code = run_model_profile_runtime_probe(probe_arguments[0])
-        if getattr(sys, "frozen", False):
-            os._exit(exit_code)
-            return
-        sys.exit(exit_code)
-    if "--web-inference-worker" in sys.argv:
-        worker_index = sys.argv.index("--web-inference-worker")
-        from src.web_api.inference_process import run_inference_worker
-
-        exit_code = run_inference_worker(sys.argv[worker_index + 1 :])
-        if getattr(sys, "frozen", False):
-            os._exit(exit_code)
-            return
-        sys.exit(exit_code)
-    if "--miros-worker" in sys.argv:
-        worker_index = sys.argv.index("--miros-worker")
-        exit_code = _run_miros_worker(sys.argv[worker_index + 1 :])
-        if getattr(sys, "frozen", False):
-            os._exit(exit_code)
-            return
         sys.exit(exit_code)
     if _is_web_api_runtime():
         backend_arguments = list(sys.argv[1:])
@@ -531,19 +223,14 @@ def main():
 
         print(
             f"{t('cli.usage')}: python -m src.main [--self-test] [--self-test-no-load] "
-            "[--self-test-miros] [--self-test-gui-package] "
             "[--self-test-gui-runtime] [--web-api ...]\n"
             "\n"
             f"{t('cli.options')}:\n"
             f"  -h, --help          {t('cli.help')}\n"
             f"  --self-test         {t('cli.self_test')}\n"
             f"  --self-test-no-load {t('cli.self_test_no_load')}\n"
-            f"  --self-test-miros   {t('cli.self_test_miros')}\n"
-            "  --self-test-gui-package  Validate packaged Qt + accelerator providers "
-            "without device execution\n"
-            "  --self-test-gui-runtime  Validate Qt + CUDA/OpenVINO accelerator runtime\n"
-            "  --web-api           Run the standalone inference HTTP service\n"
-            f"  --miros-worker      {t('cli.miros_worker')}"
+            "  --self-test-gui-runtime  Validate Qt + Apple Metal (MPS) runtime\n"
+            "  --web-api           Run the local inference HTTP service"
         )
         sys.exit(0)
     if "--self-test-no-load" in sys.argv:
@@ -555,20 +242,6 @@ def main():
         )
     if "--self-test" in sys.argv:
         sys.exit(_run_self_test())
-    if "--self-test-miros" in sys.argv:
-        from src.core.miros_transcriber import MirosTranscriber
-
-        sys.exit(
-            _run_self_test(
-                transcriber_cls=MirosTranscriber,
-                success_message="SELF-TEST OK: MIROS available",
-                load_model=False,
-            )
-        )
-
-    if "--self-test-gui-package" in sys.argv:
-        sys.exit(_run_gui_package_self_test())
-
     if "--self-test-gui-runtime" in sys.argv:
         sys.exit(_run_gui_runtime_self_test())
 
@@ -579,7 +252,7 @@ def main():
         _prepare_torch_runtime_before_pyqt()
     except Exception:
         logger.critical(
-            "Required portable runtime failed before PyQt startup",
+            "Required desktop runtime failed before PyQt startup",
             exc_info=True,
         )
         raise
@@ -606,8 +279,7 @@ def main():
         from src.gui.main_window import MainWindow
         from src.models.data_models import Config
 
-        # DPI 缩放与面板分辨率无关。保留 Windows 的 125%/150%/175%
-        # 等分数缩放，让 Qt 按每块屏幕的逻辑像素完成布局。
+        # 保留分数缩放，让 Qt 按每块屏幕的逻辑像素完成布局。
         QApplication.setHighDpiScaleFactorRoundingPolicy(
             Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
         )
@@ -622,32 +294,22 @@ def main():
         app.setStyle("Fusion")
 
         # 设置中文字体和Emoji字体（确保中文及图标正确显示）
-        import platform as _platform
+        available = QFontDatabase.families()
+        ui_font_family = "sans-serif"
+        for family in ("PingFang SC", "Noto Sans CJK SC", "Ubuntu", "DejaVu Sans"):
+            if family in available:
+                ui_font_family = family
+                logger.info(t("startup.app_font_selected", font=family))
+                break
+        ui_font = QFont(ui_font_family, 10)
+        app.setFont(ui_font)
 
-        if _platform.system() != "Windows":
-            available = QFontDatabase.families()
-            # 主字体：优先支持CJK中文的字体
-            ui_font_family = "sans-serif"
-            for family in (
-                "Noto Sans CJK SC",
-                "WenQuanYi Micro Hei",
-                "WenQuanYi Zen Hei",
-                "Ubuntu",
-            ):
-                if family in available:
-                    ui_font_family = family
-                    logger.info(t("startup.app_font_selected", font=family))
-                    break
-            ui_font = QFont(ui_font_family, 10)
-            app.setFont(ui_font)
-
-            # 设置字体替换：对于无法渲染的字符，回退到Emoji字体
-            for emoji_font in ("Noto Color Emoji", "Symbola"):
-                if emoji_font in available:
-                    QFont.insertSubstitutions(ui_font_family, [emoji_font])
-                    QFont.insertSubstitutions("sans-serif", [emoji_font])
-                    logger.info(t("startup.emoji_fallback_selected", font=emoji_font))
-                    break
+        for emoji_font in ("Apple Color Emoji", "Noto Color Emoji", "Symbola"):
+            if emoji_font in available:
+                QFont.insertSubstitutions(ui_font_family, [emoji_font])
+                QFont.insertSubstitutions("sans-serif", [emoji_font])
+                logger.info(t("startup.emoji_fallback_selected", font=emoji_font))
+                break
 
         # 创建并显示主窗口
         config = Config()

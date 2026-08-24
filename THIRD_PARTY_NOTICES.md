@@ -1,16 +1,15 @@
 # Third-Party Notices
 
 This file records third-party source, model artifacts, and major runtime components
-incorporated into the source tree or redistributed by the portable builds.  A license
+incorporated into the source tree or distributed with packaged releases.  A license
 label below is recorded only when it is declared by the pinned upstream source or
 package publisher.  It is not inferred from a neighboring repository, paper, author,
 or file name.
 
-## Release gate
+## Distribution inventory
 
-The current source may be used for development and local verification.  Portable
-redistribution is allowed by `.github/workflows/release.yml` only under the
-machine-readable inventory below:
+The current source may be used for development and local verification. Any packaged
+redistribution must retain the machine-readable inventory below:
 
 - `VERIFIED` — the pinned upstream declares a license that permits this
   redistribution, and the required attribution, notice, or source-offer materials
@@ -21,46 +20,39 @@ machine-readable inventory below:
   row must carry a matching `OWNER_ACCEPTED_NOTICE: <component-id>` record below.
   This status does not claim that a license grant exists.
 
-The expected component-ID set is closed in the workflow, so deleting a component row
-does not make the release pass.
+Deleting a component row does not remove the associated licensing obligation.
 A download being publicly accessible does not by itself grant redistribution rights.
 
 ```text
-PORTABLE_COMPONENT: zfturbo_adapted_source | bundle=python/src/core/vocal_separator.py | artifact=adapted-source | revision=e6279a79bcf861ea355ef7f8f76808a2731b6636 | license=MIT | status=VERIFIED
-PORTABLE_COMPONENT: yourmt3_checkpoints | bundle=models/yourmt3_all | artifact=5-checkpoint-set | revision=5e66c1ea173a8186e0d20432b841d3180cc015b5 | license=Apache-2.0 | status=VERIFIED
-PORTABLE_COMPONENT: yourmt3_patched_source | bundle=python/amt | artifact=patched-source-tree | revision=manifest:94232c1f4a5f8f3a0f19bb5b466d638f80d9d2dba4628deb8d0c2ce2c5157b34 | license=Apache-2.0-with-patches | status=VERIFIED
-PORTABLE_COMPONENT: leap_xe | bundle=models/audio-separator | artifact=checkpoint+config | revision=4e47d6662ae82eaa8b4ac4329fe66099a843b48e | license=UNDECLARED-upstream | status=OWNER_ACCEPTED
-PORTABLE_COMPONENT: polarformer | bundle=models/audio-separator | artifact=onnx+config | revision=9158719ee2173edd480a735764627526506fe4af | license=MIT | status=VERIFIED
-PORTABLE_COMPONENT: bs_roformer_sw_fixed | bundle=models/audio-separator | artifact=checkpoint+config | revision=370198fbb6997e3f5774778254698794e7b1267d | license=UNDECLARED-upstream | status=OWNER_ACCEPTED
-PORTABLE_COMPONENT: audio_separator | bundle=python/audio_separator | artifact=source+metadata | revision=0.44.1 | license=MIT | status=VERIFIED
-PORTABLE_COMPONENT: transkun_source | bundle=python/transkun | artifact=source+metadata | revision=2.0.1 | license=MIT | status=VERIFIED
-PORTABLE_COMPONENT: transkun_default_v2_weight | bundle=python/transkun/2.0.pt | artifact=checkpoint | revision=transkun:2.0.1 | license=MIT-package-bundled | status=VERIFIED
-PORTABLE_COMPONENT: transkun_v2_aug | bundle=models/transkun_v2_aug | artifact=checkpoint+config | revision=sha256:f61ebf6467d89081fde9728b659895a3e3d65b4c89516964178967167fae6590 | license=MIT-project-published | status=VERIFIED
-PORTABLE_COMPONENT: aria_amt_source | bundle=python/amt | artifact=source+metadata | revision=a1ab73fc901d1759ec3bc173c146b3c6a3040261 | license=Apache-2.0 | status=VERIFIED
-PORTABLE_COMPONENT: aria_amt_checkpoint | bundle=models/aria_amt | artifact=checkpoint | revision=8cc4cf5c83b47f2689ac256a947b2a57c17a4c8b | license=CC-BY-NC-SA-4.0 | status=VERIFIED
-PORTABLE_COMPONENT: bytedance_inference | bundle=python/piano_transcription_inference | artifact=source+metadata | revision=0.0.6 | license=MIT-classifier | status=VERIFIED
-PORTABLE_COMPONENT: bytedance_checkpoint | bundle=models/bytedance_piano | artifact=checkpoint | revision=doi:10.5281/zenodo.4034264 | license=CC-BY-4.0 | status=VERIFIED
-PORTABLE_COMPONENT: miros_source | bundle=external/ai4m-miros | artifact=patched-source-tree | revision=668a0aa6357bb3f09e767c9ece378956c2ffd182 | license=UNDECLARED-upstream | status=OWNER_ACCEPTED
-PORTABLE_COMPONENT: musicfm_pretrained | bundle=external/ai4m-miros/model/musicfm/data/pretrained_msd.pt | artifact=checkpoint | revision=546287d5e3e9ea5b42a4135d1dbca96ac12a0a9c | license=MIT | status=VERIFIED
-PORTABLE_COMPONENT: miros_finetuned | bundle=external/ai4m-miros/logs/.../last.ckpt | artifact=checkpoint | revision=sha256:b1b8c167b3d2e3eaeb19202cd3fd366bb43492cd7720ff1516e1553c72e356e5 | license=UNDECLARED-upstream | status=OWNER_ACCEPTED
-PORTABLE_COMPONENT: muscriptor_source | bundle=python/muscriptor | artifact=v0.3.0-beat-onset-musescore-source+metadata | revision=d73147e75e5b9b0c0a79ebe154587db4fd603e0c | license=MIT | status=VERIFIED
-PORTABLE_COMPONENT: beat_this_runtime_and_final0 | bundle=python/beat_this+models/beat_this | artifact=beat-this-1.1.0+final0.ckpt | revision=sha256:8c328b45f59d8dd3dff219253ff6a8d6482be57d0133a29140e2febbf8eb8331 | license=MIT | status=VERIFIED
-PORTABLE_COMPONENT: muscriptor_small_checkpoint | bundle=models/muscriptor_small | artifact=model.safetensors+config.json | revision=8c127f603b807520fa465c838e9bfee8a91ada4e | license=CC-BY-NC-4.0+model-specific-conditions | status=VERIFIED
-PORTABLE_COMPONENT: muscriptor_medium_checkpoint | bundle=models/muscriptor_medium | artifact=model.safetensors+config.json | revision=f32236969308476e01fd3aae67357de5feb05a2d | license=CC-BY-NC-4.0+model-specific-conditions | status=VERIFIED
-PORTABLE_COMPONENT: muscriptor_large_checkpoint | bundle=models/muscriptor_large | artifact=model.safetensors+config.json | revision=8809fdfbed2affa7ade94a7059e746e3880720e7 | license=CC-BY-NC-4.0+model-specific-conditions | status=VERIFIED
-PORTABLE_COMPONENT: musescore_general_soundfont | bundle=models/muscriptor_assets | artifact=MuseScore_General.sf2 | revision=7755beb2da7cb1d3c663ff4a9ad0d0e99437f78f | license=MIT | status=VERIFIED
-PORTABLE_COMPONENT: fluidsynth_runtime | bundle=resources/fluidsynth | artifact=official-Windows-binary-or-Ubuntu-binary+runtime-libraries | revision=2.5.6-or-Ubuntu-22.04-package-recorded-at-build | license=LGPL-2.1-or-later | status=VERIFIED
-PORTABLE_COMPONENT: pytorch_cuda_runtime | bundle=python+native-runtime | artifact=torch:2.7.0+torchaudio:2.7.0+torchvision:0.22.0+CUDA | revision=cu128 | license=BSD-3-Clause-and-NVIDIA-CUDA-EULA | status=VERIFIED
-PORTABLE_COMPONENT: onnxruntime_gpu | bundle=python/onnxruntime | artifact=source+native-runtime | revision=1.23.2 | license=MIT | status=VERIFIED
-PORTABLE_COMPONENT: pyqt6_runtime | bundle=python/PyQt6+Qt6 | artifact=source+native-runtime | revision=requirements-range | license=GPL-3.0 | status=VERIFIED
-PORTABLE_COMPONENT: ffmpeg_runtime | bundle=tools/ffmpeg | artifact=ffmpeg+ffprobe | revision=recorded-at-build | license=LGPL-or-GPL-per-build-audit | status=VERIFIED
-PORTABLE_COMPONENT: frozen_dependency_set | bundle=python+native-runtime | artifact=all-other-frozen-dependencies | revision=build-environment | license=SBOM-attached | status=VERIFIED
+COMPONENT: zfturbo_adapted_source | bundle=python/src/core/vocal_separator.py | artifact=adapted-source | revision=e6279a79bcf861ea355ef7f8f76808a2731b6636 | license=MIT | status=VERIFIED
+COMPONENT: yourmt3_checkpoints | bundle=models/yourmt3_all | artifact=5-checkpoint-set | revision=5e66c1ea173a8186e0d20432b841d3180cc015b5 | license=Apache-2.0 | status=VERIFIED
+COMPONENT: yourmt3_patched_source | bundle=python/amt | artifact=inference-source-tree | revision=manifest:a51e21992e7b51502c4f6559d58c650008c40b78e3ace0378d3efbde894a228b | license=Apache-2.0-with-patches | status=VERIFIED
+COMPONENT: leap_xe | bundle=models/audio-separator | artifact=checkpoint+config | revision=4e47d6662ae82eaa8b4ac4329fe66099a843b48e | license=UNDECLARED-upstream | status=OWNER_ACCEPTED
+COMPONENT: polarformer | bundle=models/audio-separator | artifact=onnx+config | revision=9158719ee2173edd480a735764627526506fe4af | license=MIT | status=VERIFIED
+COMPONENT: bs_roformer_sw_fixed | bundle=models/audio-separator | artifact=checkpoint+config | revision=370198fbb6997e3f5774778254698794e7b1267d | license=UNDECLARED-upstream | status=OWNER_ACCEPTED
+COMPONENT: audio_separator | bundle=python/audio_separator | artifact=source+metadata | revision=0.44.1 | license=MIT | status=VERIFIED
+COMPONENT: transkun_source | bundle=python/transkun | artifact=source+metadata | revision=2.0.1 | license=MIT | status=VERIFIED
+COMPONENT: transkun_default_v2_weight | bundle=python/transkun/2.0.pt | artifact=checkpoint | revision=transkun:2.0.1 | license=MIT-package-bundled | status=VERIFIED
+COMPONENT: transkun_v2_aug | bundle=models/transkun_v2_aug | artifact=checkpoint+config | revision=sha256:f61ebf6467d89081fde9728b659895a3e3d65b4c89516964178967167fae6590 | license=MIT-project-published | status=VERIFIED
+COMPONENT: aria_amt_source | bundle=python/amt | artifact=source+metadata | revision=a1ab73fc901d1759ec3bc173c146b3c6a3040261 | license=Apache-2.0 | status=VERIFIED
+COMPONENT: aria_amt_checkpoint | bundle=models/aria_amt | artifact=checkpoint | revision=8cc4cf5c83b47f2689ac256a947b2a57c17a4c8b | license=CC-BY-NC-SA-4.0 | status=VERIFIED
+COMPONENT: bytedance_inference | bundle=python/piano_transcription_inference | artifact=source+metadata | revision=0.0.6 | license=MIT-classifier | status=VERIFIED
+COMPONENT: bytedance_checkpoint | bundle=models/bytedance_piano | artifact=checkpoint | revision=doi:10.5281/zenodo.4034264 | license=CC-BY-4.0 | status=VERIFIED
+COMPONENT: muscriptor_source | bundle=python/muscriptor | artifact=v0.3.0-beat-onset-musescore-source+metadata | revision=d73147e75e5b9b0c0a79ebe154587db4fd603e0c | license=MIT | status=VERIFIED
+COMPONENT: beat_this_runtime_and_final0 | bundle=python/beat_this+models/beat_this | artifact=beat-this-1.1.0+final0.ckpt | revision=sha256:8c328b45f59d8dd3dff219253ff6a8d6482be57d0133a29140e2febbf8eb8331 | license=MIT | status=VERIFIED
+COMPONENT: muscriptor_small_checkpoint | bundle=models/muscriptor_small | artifact=model.safetensors+config.json | revision=8c127f603b807520fa465c838e9bfee8a91ada4e | license=CC-BY-NC-4.0+model-specific-conditions | status=VERIFIED
+COMPONENT: muscriptor_medium_checkpoint | bundle=models/muscriptor_medium | artifact=model.safetensors+config.json | revision=f32236969308476e01fd3aae67357de5feb05a2d | license=CC-BY-NC-4.0+model-specific-conditions | status=VERIFIED
+COMPONENT: muscriptor_large_checkpoint | bundle=models/muscriptor_large | artifact=model.safetensors+config.json | revision=8809fdfbed2affa7ade94a7059e746e3880720e7 | license=CC-BY-NC-4.0+model-specific-conditions | status=VERIFIED
+COMPONENT: musescore_general_soundfont | bundle=models/muscriptor_assets | artifact=MuseScore_General.sf2 | revision=7755beb2da7cb1d3c663ff4a9ad0d0e99437f78f | license=MIT | status=VERIFIED
+COMPONENT: fluidsynth_runtime | bundle=system-runtime | artifact=system-package+runtime-libraries | revision=2.5.6-or-distribution-package | license=LGPL-2.1-or-later | status=VERIFIED
+COMPONENT: pytorch_mps_runtime | bundle=python+native-runtime | artifact=torch:2.11.0+torchaudio:2.11.0+torchvision:0.26.0+MPS | revision=macos-arm64 | license=BSD-3-Clause | status=VERIFIED
+COMPONENT: onnxruntime_cpu_sidecar | bundle=python/onnxruntime | artifact=source+native-runtime | revision=1.23.2 | license=MIT | status=VERIFIED
+COMPONENT: pyqt6_runtime | bundle=python/PyQt6+Qt6 | artifact=source+native-runtime | revision=requirements-range | license=GPL-3.0 | status=VERIFIED
+COMPONENT: ffmpeg_runtime | bundle=tools/ffmpeg | artifact=ffmpeg+ffprobe | revision=recorded-at-build | license=LGPL-or-GPL-per-build-audit | status=VERIFIED
 ```
 
 OWNER_ACCEPTED_NOTICE: leap_xe
 OWNER_ACCEPTED_NOTICE: bs_roformer_sw_fixed
-OWNER_ACCEPTED_NOTICE: miros_source
-OWNER_ACCEPTED_NOTICE: miros_finetuned
 
 ## Verified declarations and owner-accepted artifacts
 
@@ -73,7 +65,7 @@ OWNER_ACCEPTED_NOTICE: miros_finetuned
   `final0.ckpt` are the product's only beat/downbeat detector. The source and
   published model are MIT-licensed. The exact checkpoint is 81,058,141 bytes with
   SHA-256 `8c328b45f59d8dd3dff219253ff6a8d6482be57d0133a29140e2febbf8eb8331`;
-  source installs prepare it before conversion and portable archives bundle it.
+  source installs prepare it before conversion.
   Inference uses `dbn=False` and no alternate detector or placeholder BPM.
 - Models:
   [MuScriptor/muscriptor-small](https://huggingface.co/MuScriptor/muscriptor-small)
@@ -87,15 +79,13 @@ OWNER_ACCEPTED_NOTICE: miros_finetuned
   input recordings and generated transcriptions. Users must accept each model's
   terms and authenticate with Hugging Face before
   `download_muscriptor_model.py --size all` can retrieve the complete set.
-- The portable GPU archives include all three exact gated checkpoints after the
-  maintainer's authenticated release job has accepted each model's conditions. Redistribution and use
-  remain non-commercial under CC BY-NC 4.0, must retain attribution, and remain subject
-  to the model page's specific conditions. In particular, users must have all rights
-  required for every input recording and resulting transcription.
+- Download and use remain non-commercial under CC BY-NC 4.0, must retain
+  attribution, and remain subject to the model pages' specific conditions. Users
+  must have all rights required for every input recording and transcription.
 - Playback SoundFont: `MuseScore_General.sf2` from
   [MuScriptor/assets](https://huggingface.co/MuScriptor/assets/tree/7755beb2da7cb1d3c663ff4a9ad0d0e99437f78f),
-  pinned revision `7755beb2da7cb1d3c663ff4a9ad0d0e99437f78f`. The portable archives
-  include the exact MIT-licensed SF2 file and retain the upstream acknowledgements.
+  pinned revision `7755beb2da7cb1d3c663ff4a9ad0d0e99437f78f`. The prepared model asset
+  retains the exact MIT-licensed SF2 file and upstream acknowledgements.
   FluidR3 was created by Frank Wen (Copyright 2000-2002, 2008); the mono
   conversion is Copyright 2014-2016 Michael Cowgill; the MuseScore adaptation is
   Copyright 2018 S. Christian Collins; Temple Blocks were provided by Ethan Winer
@@ -104,9 +94,7 @@ OWNER_ACCEPTED_NOTICE: miros_finetuned
   distribution, sublicensing, and sale provided the copyright and permission
   notices are retained. The work is supplied without warranty.
 - Synthesizer: [FluidSynth 2.5.6](https://github.com/FluidSynth/fluidsynth/tree/v2.5.6),
-  LGPL-2.1-or-later. Windows portable archives use the pinned official binary archive;
-  Linux portable archives carry the Ubuntu 22.04 executable and its resolved shared
-  libraries. Space/Colab and source installs use the system package.
+  LGPL-2.1-or-later. The macOS source install uses the Homebrew system package.
 
 ### YourMT3+ source and five selectable checkpoints
 
@@ -116,15 +104,13 @@ OWNER_ACCEPTED_NOTICE: miros_finetuned
   `OFFICIAL_YOURMT3_MODEL_KEYS`.
 - Declared checkpoint/Space license: Apache License 2.0 (the pinned Space card
   declares `license: apache-2.0`).
-- Patched-source provenance: the portable bundle ships a 106-file inference tree
+- Patched-source provenance: the project ships a 40-file inference tree
   rooted at the pinned Space `amt/src` tree (project manifest
-  `94232c1f4a5f8f3a0f19bb5b466d638f80d9d2dba4628deb8d0c2ce2c5157b34`, identical on
-  Windows and Linux checkouts via POSIX-order hashing).  The project applies a
+  `a51e21992e7b51502c4f6559d58c650008c40b78e3ace0378d3efbde894a228b`, identical on
+  supported checkouts via POSIX-order hashing). The project applies a
   controlled compatibility patch set recorded in the repository history
-  (`YourMT3/amt/src`); the tree also bundles separately licensed material:
-  `extras/rotary_positional_embedding.py` derived from
-  [lucidrains/rotary-embedding-torch](https://github.com/lucidrains/rotary-embedding-torch)
-  (MIT) and the Unimax sampler documentation retained with its original notices.
+  (`YourMT3/amt/src`); training, dataset preprocessing, experiments, and upstream
+  development tests are intentionally excluded from this inference-only tree.
   The GitHub landing repository [mimbres/YourMT3](https://github.com/mimbres/YourMT3)
   carries GPL-3.0 on its own landing contents; the bundled `amt/src` tree ships from
   the Apache-2.0 declared HF Space pinned above.
@@ -193,11 +179,9 @@ OWNER_ACCEPTED_NOTICE: miros_finetuned
 - Checkpoint source: [loubb/aria-midi](https://huggingface.co/datasets/loubb/aria-midi/tree/8cc4cf5c83b47f2689ac256a947b2a57c17a4c8b)
 - Pinned checkpoint revision: `8cc4cf5c83b47f2689ac256a947b2a57c17a4c8b`.
 - Declared checkpoint/dataset license: CC BY-NC-SA 4.0.
-- Compliance record: the checkpoint is redistributed **unmodified** as one component
-  of a collection (the portable bundle).  Under the CC BY-NC-SA 4.0 terms for
-  collections, the checkpoint itself remains under CC BY-NC-SA 4.0 and is not
-  re-licensed; no other component of the collection is affected.  Distribution is
-  **non-commercial** (the application is published free of charge).  Attribution:
+- Compliance record: the checkpoint remains **unmodified** and under CC BY-NC-SA
+  4.0; it is not re-licensed and no other component is affected. Distribution, if
+  performed, must be **non-commercial** and retain this attribution:
   "aria-midi" dataset by loubb, pinned revision above, license
   [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).  No
   additional restrictions are applied to the checkpoint beyond its own license.
@@ -213,51 +197,16 @@ OWNER_ACCEPTED_NOTICE: miros_finetuned
   DOI, license, and an indication that the artifact is unmodified except for
   packaging.
 
-### MIROS and MusicFM — OWNER_ACCEPTED (MIROS source and fine-tuned checkpoint)
+### Major runtime components
 
-- MIROS source: [amt-os/ai4m-miros](https://github.com/amt-os/ai4m-miros/tree/668a0aa6357bb3f09e767c9ece378956c2ffd182),
-  the winning entry of the 2025 AI4Musician Automatic Music Transcription Challenge.
-- Pinned source revision: `668a0aa6357bb3f09e767c9ece378956c2ffd182`;
-  the project applies controlled compatibility patches after checkout.
-- MIROS fine-tuned checkpoint: upstream Google Drive file ID
-  `1hp-6D1yYvPxXCXDQyXRQRJArle8R-VfB`.
-- License status: **undeclared upstream** (no license file or license declaration
-  exists in the pinned source tree, and the artifact page provides no license,
-  verified 2026-07-17).
-- Distribution record: the maintainer redistributes these artifacts with full
-  attribution to the pinned upstream under their own responsibility, and will remove
-  them on request of the rights holder via the project issue tracker.  No license
-  grant is claimed by this record.
-- MusicFM pretrained weight: [minzwon/MusicFM](https://huggingface.co/minzwon/MusicFM/tree/546287d5e3e9ea5b42a4135d1dbca96ac12a0a9c), pinned revision
-  `546287d5e3e9ea5b42a4135d1dbca96ac12a0a9c`.
-- MusicFM declared license: MIT (the pinned model card declares `license: mit`).
-
-### Major frozen runtime components
-
-- [ONNX Runtime GPU 1.23.2](https://pypi.org/project/onnxruntime-gpu/1.23.2/):
+- [ONNX Runtime 1.23.2](https://pypi.org/project/onnxruntime/1.23.2/):
   MIT license in package metadata.
-- PyTorch, torchaudio, and torchvision are fixed to `2.7.0`, `2.7.0`, and `0.22.0`
-  (BSD-3-Clause family licenses); the portable build also contains NVIDIA CUDA
-  runtime libraries redistributed under the NVIDIA CUDA Toolkit EULA redistribution
-  terms, with the EULA text retained by the CUDA packages inside the bundle.
-- FFmpeg/ffprobe binaries are copied from platform package managers/builds whose exact
-  configuration can select LGPL or GPL components.
-- Each portable build writes `FFMPEG_BUILD_AUDIT.txt` beside this notice, recording
-  the package source/version, exact executable paths, `ffmpeg -version`,
-  `ffmpeg -buildconf`, `ffmpeg -L`, and SHA-256 values for both executables.  The
-  workflow rejects any build containing `--enable-nonfree` before packaging, and the
-  audit file ships inside every published archive.
-- PyQt6 bindings are GPL-3.0 (Riverbank, dual GPL/commercial); the Qt libraries are
-  LGPL-3.0.  The portable bundle is distributed as a combined work under GPL-3.0
-  terms: the complete corresponding source code and build instructions for the whole
-  bundle are published at the project repository
-  ([mason369/music-to-midi](https://github.com/mason369/music-to-midi)), which
-  satisfies the GPL source-offer for this distribution; the project's own code
-  remains MIT (GPL-compatible).
-- The full frozen Python/native dependency inventory is recorded in
-  `THIRD_PARTY_SBOM.txt`, generated at build time by
-  `tools/generate_third_party_sbom.py` from the exact build environment metadata and
-  shipped inside every published archive (`license=SBOM-attached`).
+- PyTorch, torchaudio, and torchvision are fixed to `2.11.0`, `2.11.0`, and `0.26.0`
+  on macOS arm64 (BSD-3-Clause family licenses) and use Apple Metal (MPS).
+- FFmpeg/ffprobe come from the host platform package manager; their exact build
+  configuration determines whether LGPL or GPL terms apply.
+- PyQt6 bindings are GPL-3.0 (Riverbank, dual GPL/commercial); Qt libraries are
+  LGPL-3.0. The project's own code remains MIT (GPL-compatible).
 
 ## Music-Source-Separation-Training
 

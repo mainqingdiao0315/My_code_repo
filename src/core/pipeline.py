@@ -2,7 +2,7 @@
 主处理流水线。
 
 处理模式：
-1. SMART: 所选 YourMT3+ / MIROS 后端直接转写完整混音
+1. SMART: 所选 YourMT3+ / MuScriptor 后端直接转写完整混音
 2. VOCAL_SPLIT: Leap XE + PolarFormer 分离为两条 WAV，之后由用户逐轨显式转 MIDI
 3. SIX_STEM_SPLIT: BS-RoFormer SW 分离为六条 WAV，之后由用户逐轨显式转 MIDI
 4. PIANO_TRANSKUN: 官方 TransKun 2.0 钢琴转写
@@ -56,35 +56,6 @@ from src.utils.runtime_paths import get_ffmpeg_executable
 
 logger = logging.getLogger(__name__)
 
-try:
-    from src.core.miros_transcriber import MirosTranscriber
-
-    _MIROS_IMPORT_ERROR: Optional[Exception] = None
-except Exception as exc:  # pragma: no cover - exercised through unavailable-backend tests
-    MirosTranscriber = None
-    _MIROS_IMPORT_ERROR = exc
-
-
-class _UnavailableMirosTranscriber:
-    def __init__(self, import_error: Exception):
-        self._import_error = import_error
-
-    def set_cancel_check(self, _callback):
-        return None
-
-    def cancel(self):
-        return None
-
-    def unload_model(self):
-        return None
-
-    def is_available(self) -> bool:
-        return False
-
-    def get_unavailable_reason(self) -> str:
-        return f"MIROS unavailable: {self._import_error}"
-
-
 class MusicToMidiPipeline:
     """
     音乐转MIDI主处理流水线
@@ -101,13 +72,6 @@ class MusicToMidiPipeline:
         self.config = config
         self.yourmt3_transcriber = YourMT3Transcriber(config)
         self.muscriptor_transcriber = MuscriptorTranscriber(config)
-        self.miros_transcriber = (
-            MirosTranscriber(config)
-            if MirosTranscriber is not None
-            else _UnavailableMirosTranscriber(
-                _MIROS_IMPORT_ERROR or RuntimeError("MIROS import failed")
-            )
-        )
         self.aria_amt_transcriber = AriaAmtTranscriber(
             language=getattr(config, "language", Translator.DEFAULT_LANGUAGE),
             config=config,
@@ -125,7 +89,6 @@ class MusicToMidiPipeline:
         self._translator = Translator(language)
 
         self.yourmt3_transcriber.set_cancel_check(lambda: self._cancelled)
-        self.miros_transcriber.set_cancel_check(lambda: self._cancelled)
         self.muscriptor_transcriber.set_cancel_check(lambda: self._cancelled)
 
     def set_progress_callback(self, callback: Callable[[ProcessingProgress], None]) -> None:
@@ -141,7 +104,6 @@ class MusicToMidiPipeline:
         if callable(cancel_separator):
             cancel_separator()
         self.yourmt3_transcriber.cancel()
-        self.miros_transcriber.cancel()
         self.muscriptor_transcriber.cancel()
         if hasattr(self.aria_amt_transcriber, "cancel"):
             self.aria_amt_transcriber.cancel()
@@ -220,8 +182,6 @@ class MusicToMidiPipeline:
         model_name = self._get_multi_instrument_model_name()
         if model_name == MultiInstrumentModel.MUSCRIPTOR.value:
             return self.muscriptor_transcriber
-        if model_name == MultiInstrumentModel.MIROS.value:
-            return self.miros_transcriber
         if model_name == MultiInstrumentModel.YOURMT3.value:
             return self.yourmt3_transcriber
         raise ValueError(f"Unsupported multi-instrument backend: {model_name!r}")
@@ -230,8 +190,6 @@ class MusicToMidiPipeline:
         model_name = self._get_multi_instrument_model_name()
         if model_name == MultiInstrumentModel.MUSCRIPTOR.value:
             return f"MuScriptor-{self.config.muscriptor_model}"
-        if model_name == MultiInstrumentModel.MIROS.value:
-            return "MIROS"
         if model_name == MultiInstrumentModel.YOURMT3.value:
             return "YourMT3+"
         raise ValueError(f"Unsupported multi-instrument backend: {model_name!r}")
@@ -519,7 +477,7 @@ class MusicToMidiPipeline:
     ) -> str:
         """Write detected tempo metadata or apply a true project-speed override.
 
-        YourMT3 and MIROS encode absolute seconds against the implicit Standard
+        YourMT3 encodes absolute seconds against the implicit Standard
         MIDI default tempo (120 BPM) but do not emit a ``set_tempo`` message.
         MuScriptor and the piano backends (e.g. TransKun ``writeMidi``) do emit
         a ``set_tempo``, but it is a fixed placeholder (120 BPM) rather than a
@@ -1069,81 +1027,6 @@ class MusicToMidiPipeline:
             total_notes=total_notes,
         )
 
-    def _process_miros_official(self, audio_path: str, output_dir: str) -> ProcessingResult:
-        """Run the official MIROS writer, then add TelkNet-aligned tempo metadata."""
-        start_time = time.time()
-        audio_path = str(audio_path)
-        output_dir = str(output_dir)
-        Path(output_dir).mkdir(parents=True, exist_ok=True)
-
-        stem = Path(Path(audio_path).name).stem
-        midi_path = str(Path(output_dir) / f"{stem}.mid")
-        self._require_multi_instrument_available()
-
-        self._report(
-            ProcessingStage.PREPROCESSING,
-            0.0,
-            0.0,
-            self._pt("progress.analyzing_audio"),
-        )
-        beat_info = self._detect_beat_or_raise(audio_path)
-        tempo = beat_info.bpm
-        self._report_detected_bpm(beat_info, 1.0, 0.1)
-        self._check_cancelled()
-        self._report(
-            ProcessingStage.TRANSCRIPTION,
-            0.0,
-            0.1,
-            self._pt("progress.loading_model", model="MIROS"),
-        )
-        self._check_cancelled()
-
-        def _miros_cb(p: float, msg: str) -> None:
-            overall = 0.1 + p * 0.85
-            self._report(ProcessingStage.TRANSCRIPTION, p, overall, msg)
-
-        try:
-            midi_path = self.miros_transcriber.transcribe_to_midi(
-                audio_path=audio_path,
-                output_path=midi_path,
-                progress_callback=_miros_cb,
-            )
-            midi_path = self._normalize_midi_tempo_metadata(
-                midi_path,
-                tempo,
-                force=True,
-                tempo_map=beat_info.tempo_map,
-                source_bpm=beat_info.source_bpm,
-                time_signature=beat_info.time_signature,
-            )
-        except InterruptedError:
-            raise
-        except Exception as e:
-            logger.error("MIROS 转写失败: %s", e, exc_info=True)
-            raise RuntimeError(self._format_backend_error("MIROS", "转写失败", e)) from e
-        finally:
-            self._cleanup_multi_instrument_backend()
-
-        self._check_cancelled()
-        total_notes = self._count_midi_notes(midi_path)
-        self._report(ProcessingStage.SYNTHESIS, 1.0, 0.95, self._pt("progress.midi_generated"))
-
-        processing_time = time.time() - start_time
-        self._report(
-            ProcessingStage.COMPLETE,
-            1.0,
-            1.0,
-            self._pt("progress.complete_elapsed", seconds=f"{processing_time:.1f}"),
-        )
-
-        return ProcessingResult(
-            midi_path=midi_path,
-            tracks=[Track(type=TrackType.OTHER, audio_path=audio_path)],
-            beat_info=beat_info,
-            processing_time=processing_time,
-            total_notes=total_notes,
-        )
-
     def _process_muscriptor_official(
         self,
         audio_path: str,
@@ -1246,8 +1129,6 @@ class MusicToMidiPipeline:
         model_name = self._get_multi_instrument_model_name()
         if model_name == MultiInstrumentModel.MUSCRIPTOR.value:
             return self._process_muscriptor_official(audio_path, output_dir)
-        if model_name == MultiInstrumentModel.MIROS.value:
-            return self._process_miros_official(audio_path, output_dir)
         if model_name == MultiInstrumentModel.YOURMT3.value:
             return self._process_yourmt3_official(audio_path, output_dir)
         raise ValueError(f"Unsupported multi-instrument backend: {model_name!r}")

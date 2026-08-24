@@ -154,15 +154,9 @@ def _normalize_text_stream(stream, backup_name: str):
     if _is_writable_stream(stream):
         return stream
 
-    # On Windows, sys.__stdout__/sys.__stderr__ may retain a Python file object
-    # after the console has been detached.  The CRT handle can even pass an
-    # immediate probe and then fail with ERROR_INVALID_HANDLE on the first real
-    # write (notably under windowed PyInstaller and terminal capture).  Once the
-    # active stream is known-bad, do not reattach that stale backup object.
-    if os.name != "nt":
-        backup_stream = getattr(sys, backup_name, None)
-        if _is_writable_stream(backup_stream):
-            return backup_stream
+    backup_stream = getattr(sys, backup_name, None)
+    if _is_writable_stream(backup_stream):
+        return backup_stream
 
     return _get_fallback_stream()
 
@@ -172,39 +166,6 @@ def _is_writable_stream(stream) -> bool:
         return False
     if not hasattr(stream, "write"):
         return False
-    if getattr(sys, "frozen", False):
-        stream_name = getattr(stream, "name", "")
-        is_tty = getattr(stream, "isatty", lambda: False)
-        if stream_name in {"<stdout>", "<stderr>"} and not is_tty():
-            return False
-
-    # TextIOWrapper.write("") and flush() do not necessarily enter the Windows
-    # kernel when the buffer is empty.  A detached console can therefore leave
-    # sys.__stdout__/sys.__stderr__ looking writable even though their Win32
-    # HANDLE already returns ERROR_INVALID_HANDLE on the first real write.
-    if os.name == "nt":
-        try:
-            file_descriptor = stream.fileno()
-        except (AttributeError, OSError, ValueError):
-            file_descriptor = None
-        if file_descriptor is not None:
-            try:
-                import ctypes
-                import msvcrt
-
-                handle = msvcrt.get_osfhandle(file_descriptor)
-                if handle == -1:
-                    return False
-                kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-                kernel32.GetFileType.argtypes = [ctypes.c_void_p]
-                kernel32.GetFileType.restype = ctypes.c_uint32
-                ctypes.set_last_error(0)
-                file_type = kernel32.GetFileType(handle)
-                if file_type == 0 and ctypes.get_last_error() != 0:
-                    return False
-            except (OSError, ValueError):
-                return False
-
     try:
         stream.write("")
         stream.flush()
@@ -214,7 +175,7 @@ def _is_writable_stream(stream) -> bool:
 
 
 def ensure_standard_streams():
-    """确保 windowed/portable 运行时也始终存在可写的标准流。"""
+    """确保日志和本地化输出始终存在可写的标准流。"""
     sys.stdout = _normalize_text_stream(sys.stdout, "__stdout__")
     sys.stderr = _normalize_text_stream(sys.stderr, "__stderr__")
     for stream in (sys.stdout, sys.stderr):

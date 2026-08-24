@@ -214,7 +214,6 @@ class FfmpegWaveformLoader(QThread):
             "pcm_f32le",
             "pipe:1",
         ]
-        creation_flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
         minimum_parts: list[np.ndarray] = []
         maximum_parts: list[np.ndarray] = []
         frame_carry = np.empty((0, _PCM_CHANNELS), dtype=np.float32)
@@ -228,7 +227,6 @@ class FfmpegWaveformLoader(QThread):
                 stdout=subprocess.PIPE,
                 stderr=stderr_file,
                 bufsize=0,
-                creationflags=creation_flags,
             )
             with self._process_lock:
                 self._process = process

@@ -5,12 +5,11 @@ from __future__ import annotations
 import ipaddress
 import json
 import os
-import sys
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from src.utils.runtime_paths import get_executable_dir, get_project_root
+from src.utils.runtime_paths import get_project_root, get_runtime_data_dir
 
 _LOG_LEVELS = {"critical", "error", "warning", "info", "debug", "trace"}
 _CONFIG_KEYS = {
@@ -79,8 +78,6 @@ def _normalize_origin(value: str) -> str:
 
 
 def default_backend_config_path() -> Path:
-    if getattr(sys, "frozen", False):
-        return get_executable_dir() / "MusicToMidiBackend.json"
     return get_project_root() / "config" / "web-backend.json"
 
 
@@ -155,7 +152,7 @@ class BackendServerConfig:
     def resolved_data_dir(self) -> Path:
         if self.data_dir:
             return Path(os.path.expandvars(self.data_dir)).expanduser().resolve()
-        return (get_executable_dir() / "runtime" / "web-api").resolve()
+        return (get_runtime_data_dir() / "web-api").resolve()
 
     def to_json_dict(self) -> dict[str, object]:
         payload = asdict(self.validated())

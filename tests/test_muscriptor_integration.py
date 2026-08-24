@@ -25,7 +25,6 @@ from PyQt6.QtWidgets import QApplication, QFileDialog, QLabel, QStyle, QStyleOpt
 
 from src.core import muscriptor_result_assets
 from src.core.manual_midi import (
-    MIDI_ROUTE_MIROS,
     MIDI_ROUTE_MUSCRIPTOR,
     MIDI_ROUTE_MUSCRIPTOR_MEDIUM,
     MIDI_ROUTE_MUSCRIPTOR_SMALL,
@@ -200,7 +199,7 @@ def test_muscriptor_organ_label_uses_the_musical_instrument_term():
     assert muscriptor_instrument_label("organ", "en_US") == "organ"
 
 
-def test_manual_route_owns_constraint_and_other_routes_clear_stale_selection():
+def test_manual_route_owns_constraint_and_yourmt3_clears_stale_selection():
     base = Config(muscriptor_instruments=["drums"])
 
     muscriptor = build_manual_midi_config(
@@ -208,10 +207,10 @@ def test_manual_route_owns_constraint_and_other_routes_clear_stale_selection():
         MIDI_ROUTE_MUSCRIPTOR,
         muscriptor_instruments=["acoustic_piano"],
     )
-    miros = build_manual_midi_config(base, MIDI_ROUTE_MIROS)
+    yourmt3 = build_manual_midi_config(base, "yourmt3:yptf_moe_multi_nops")
 
     assert muscriptor.muscriptor_instruments == ["acoustic_piano"]
-    assert miros.muscriptor_instruments == []
+    assert yourmt3.muscriptor_instruments == []
 
 
 def test_final_midi_constraint_rejects_unselected_program_and_drums(tmp_path: Path):
@@ -361,7 +360,7 @@ def test_muscriptor_load_model_keeps_fp32_parameters_and_verified_fp16_autocast(
     )
     monkeypatch.setattr(
         "src.core.muscriptor_transcriber.get_device",
-        lambda *_args, **_kwargs: "cuda:0",
+        lambda *_args, **_kwargs: "mps",
     )
     monkeypatch.setattr(
         "src.core.muscriptor_transcriber.ensure_accelerator_runtime_compatibility",
@@ -378,15 +377,15 @@ def test_muscriptor_load_model_keeps_fp32_parameters_and_verified_fp16_autocast(
     assert transcriber.load_model() is loaded_model
     assert captured == {
         "weights_path": weights,
-        "device": "cuda:0",
+        "device": "mps",
         "processing_chain": MuscriptorProcessingChain.TELKNET.value,
     }
     assert {parameter.dtype for parameter in inner_model.parameters()} == {torch.float32}
     assert transcriber._runtime_details == {
         "type": "runtime",
         "model": "MuScriptor-large",
-        "device": "cuda:0",
-        "gpu": "cuda:0",
+        "device": "mps",
+        "gpu": "mps",
         "compute_dtype": "upstream",
         "kv_cache_dtype": "upstream",
         "weight_load_strategy": "safetensors_cpu_tensor_stream",
@@ -496,8 +495,8 @@ def test_transcriber_emits_verified_runtime_details_and_uses_inference_mode(
     transcriber._runtime_details = {
         "type": "runtime",
         "model": "MuScriptor-small",
-        "device": "cuda:0",
-        "gpu": "Test GPU",
+        "device": "mps",
+        "gpu": "Apple Metal",
         "compute_dtype": "float16",
         "kv_cache_dtype": "float16",
         "kv_cache_reused_layers": 14,
@@ -753,7 +752,7 @@ def test_playhead_repaints_fractional_frame_motion(monkeypatch):
 
 
 def test_preview_assets_render_real_per_instrument_sources(tmp_path: Path, monkeypatch):
-    executable = tmp_path / "fluidsynth.exe"
+    executable = tmp_path / "fluidsynth"
     soundfont = tmp_path / "MuseScore_General.sf2"
     executable.write_bytes(b"runtime")
     soundfont.write_bytes(b"soundfont")
@@ -855,7 +854,7 @@ def test_preview_assets_round_up_non_frame_aligned_note_boundary(
     monkeypatch,
 ):
     app = QApplication.instance() or QApplication([])
-    executable = tmp_path / "fluidsynth.exe"
+    executable = tmp_path / "fluidsynth"
     soundfont = tmp_path / "MuseScore_General.sf2"
     executable.write_bytes(b"runtime")
     soundfont.write_bytes(b"soundfont")
@@ -1010,8 +1009,8 @@ def test_ten_minute_large_model_hint_explains_verified_runtime(tmp_path: Path):
         {
             "type": "runtime",
             "model": "MuScriptor-large",
-            "device": "cuda:0",
-            "gpu": "Test GPU",
+            "device": "mps",
+            "gpu": "Apple Metal",
             "compute_dtype": "float16",
             "batch_size": 1,
             "prelude_forcing": True,
@@ -1030,7 +1029,7 @@ def test_ten_minute_large_model_hint_explains_verified_runtime(tmp_path: Path):
         assert not widget.slow_hint_label.isHidden()
         hint = widget.slow_hint_label.text()
         assert "MuScriptor-large" in hint
-        assert "Test GPU" in hint
+        assert "Apple Metal" in hint
         assert "10/40" in hint
         assert "Medium" in hint
         assert "Small" in hint
@@ -1043,9 +1042,9 @@ def test_ten_minute_large_model_hint_explains_verified_runtime(tmp_path: Path):
         app.processEvents()
 
 
-def test_ten_minute_cpu_hint_reports_that_cuda_is_not_active(tmp_path: Path):
+def test_ten_minute_unavailable_hint_reports_mps_requirement(tmp_path: Path):
     app = QApplication.instance() or QApplication([])
-    source = _silent_wav(tmp_path / "slow-cpu.wav", 1.0)
+    source = _silent_wav(tmp_path / "slow-mps.wav", 1.0)
     widget = MuscriptorResultWidget(
         str(source),
         ["acoustic_piano"],
@@ -1055,8 +1054,8 @@ def test_ten_minute_cpu_hint_reports_that_cuda_is_not_active(tmp_path: Path):
         {
             "type": "runtime",
             "model": "MuScriptor-small",
-            "device": "cpu",
-            "gpu": "CPU",
+            "device": "mps",
+            "gpu": "Apple Metal",
             "compute_dtype": "float32",
             "batch_size": 1,
             "prelude_forcing": True,
@@ -1070,8 +1069,8 @@ def test_ten_minute_cpu_hint_reports_that_cuda_is_not_active(tmp_path: Path):
 
         assert not widget.slow_hint_label.isHidden()
         hint = widget.slow_hint_label.text()
-        assert "cpu" in hint.lower()
-        assert "CUDA" in hint
+        assert "mps" in hint.lower()
+        assert "Apple Metal" in hint
     finally:
         widget.shutdown()
         widget.close()
@@ -1588,7 +1587,7 @@ def test_final_playback_transport_covers_notes_beyond_source_audio(
     tmp_path: Path,
     monkeypatch,
 ):
-    executable = tmp_path / "fluidsynth.exe"
+    executable = tmp_path / "fluidsynth"
     soundfont = tmp_path / "MuseScore_General.sf2"
     executable.write_bytes(b"runtime")
     soundfont.write_bytes(b"soundfont")
@@ -2104,89 +2103,6 @@ def test_transport_slider_supports_absolute_click_and_continuous_drag_seek(
         widget.shutdown()
         widget.close()
 
-
-@pytest.mark.skipif(sys.platform != "win32", reason="Windows audio-device regression")
-def test_real_synchronized_stream_can_seek_during_playback_without_deadlock(tmp_path: Path):
-    source = _silent_wav(tmp_path / "real-synchronized-scrub.wav", 2.0)
-    script = f"""
-import os
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-from PyQt6.QtCore import QTimer
-from PyQt6.QtWidgets import QApplication
-from src.core.muscriptor_result_assets import MuscriptorPreviewAssets, MuscriptorRollNote
-from src.gui.widgets.muscriptor_result import MuscriptorResultWidget
-
-app = QApplication([])
-source = {str(source)!r}
-note = MuscriptorRollNote("acoustic_piano", 60, 100, 0.25, 0.75)
-widget = MuscriptorResultWidget(source, ["acoustic_piano"])
-widget._on_preview_ready(
-    1,
-    MuscriptorPreviewAssets(
-        notes=(note,),
-        duration=2.0,
-        transcription_wav=source,
-        original_wav=source,
-        instrument_wavs={{"acoustic_piano": source}},
-        midi_gain_db=0.0,
-    ),
-)
-failure = []
-
-def run(action):
-    try:
-        action()
-    except Exception as exc:
-        failure.append(f"{{type(exc).__name__}}: {{exc}}")
-        app.exit(2)
-
-def start():
-    widget._toggle_playback()
-
-def pause_seek_resume():
-    widget.pause()
-    widget.seek(1.2)
-    widget._toggle_playback()
-
-def change_rate_and_rewind():
-    widget.speed_spin.setValue(1.1)
-    widget.seek(0.0)
-
-def verify():
-    if widget._playback_engine.output_stream_count != 1:
-        failure.append("result playback created more than one output stream")
-    if not widget._playing or not widget._playback_engine.is_playing:
-        failure.append("single synchronized stream stopped after seek/rate controls")
-    if not 0.05 <= widget._playback_engine.position_seconds <= 0.8:
-        failure.append(
-            f"rewind did not resume from the shared cursor: "
-            f"{{widget._playback_engine.position_seconds}}"
-        )
-    widget.shutdown()
-    widget.close()
-    app.quit()
-
-QTimer.singleShot(0, lambda: run(start))
-QTimer.singleShot(120, lambda: run(pause_seek_resume))
-QTimer.singleShot(260, lambda: run(change_rate_and_rewind))
-QTimer.singleShot(650, lambda: run(verify))
-app.exec()
-if failure:
-    raise RuntimeError("; ".join(failure))
-"""
-    env = dict(os.environ)
-    env["QT_QPA_PLATFORM"] = "offscreen"
-    completed = subprocess.run(
-        [sys.executable, "-c", script],
-        cwd=Path(__file__).resolve().parents[1],
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=8,
-        check=False,
-    )
-
-    assert completed.returncode == 0, completed.stdout + completed.stderr
 
 
 def test_project_bpm_and_playback_speed_are_bidirectionally_linked(
@@ -3890,7 +3806,7 @@ def test_browser_midi_editor_manifest_and_runtime_preserve_full_note_identity():
         "beat_times": [0.25, 0.75, 1.25],
         "downbeats": [0.25, 1.25],
         "repeat_tempo_per_note_track": True,
-        "backend_label": "MIROS",
+        "backend_label": "YourMT3+",
         "source_track_name": "guitar",
         "preview_api": "./api/render_edited_midi_preview",
         "preview_token": "opaque-preview-token",
@@ -4132,7 +4048,7 @@ def test_linked_desktop_midi_detail_identifies_source_and_closes_independently(
     widget = MuscriptorResultWidget(
         str(source),
         [],
-        backend_label="MIROS",
+        backend_label="YourMT3+",
         muscriptor_groups=False,
         source_track_name="vocals",
     )
@@ -4140,7 +4056,7 @@ def test_linked_desktop_midi_detail_identifies_source_and_closes_independently(
         app.processEvents()
         assert widget.source_label.isHidden() is False
         assert "vocals" in widget.source_label.text()
-        assert "MIROS" in widget.source_label.text()
+        assert "YourMT3+" in widget.source_label.text()
         assert widget.another_button.text() == t("muscriptor_result.close_detail")
         changes = []
         widget.playing_changed.connect(changes.append)

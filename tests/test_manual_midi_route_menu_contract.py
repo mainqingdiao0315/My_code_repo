@@ -28,7 +28,6 @@ EXPECTED_ROUTE_COPY = {
         "yourmt3_group": "YourMT3+（多乐器）",
         "piano_group": "钢琴专用转写",
         "other_routes": (
-            ("miros", "MIROS (MusicFM)（多乐器）"),
             ("muscriptor", "MuScriptor Large（多乐器，质量优先）"),
             ("muscriptor:medium", "MuScriptor Medium（多乐器，速度/质量平衡）"),
             ("muscriptor:small", "MuScriptor Small（多乐器，最快/最低显存）"),
@@ -43,7 +42,6 @@ EXPECTED_ROUTE_COPY = {
         "yourmt3_group": "YourMT3+ (Multi-Instrument)",
         "piano_group": "Dedicated Piano Transcription",
         "other_routes": (
-            ("miros", "MIROS (MusicFM) (Multi-Instrument)"),
             ("muscriptor", "MuScriptor Large (Multi-Instrument, quality first)"),
             ("muscriptor:medium", "MuScriptor Medium (Multi-Instrument, balanced)"),
             ("muscriptor:small", "MuScriptor Small (Multi-Instrument, fastest/lowest VRAM)"),
@@ -73,7 +71,6 @@ EXPECTED_MANUAL_MIDI_KEYS = {
     "cancelled",
     "busy",
     "models.yourmt3",
-    "models.miros",
     "models.muscriptor",
     "models.muscriptor_large",
     "models.muscriptor_medium",
@@ -133,7 +130,7 @@ def test_per_track_midi_menu_lists_every_route_with_localized_labels(
         expected_copy = EXPECTED_ROUTE_COPY[language]
         selector = row.midi_model_selector
         assert row.convert_midi_button.menu() is None
-        assert selector.count() == 14
+        assert selector.count() == 13
         assert selector.itemData(0) == ""
         assert selector.currentIndex() == 0
         assert row.midi_enabled_checkbox.isChecked() is False
@@ -152,14 +149,14 @@ def test_per_track_midi_menu_lists_every_route_with_localized_labels(
                 route,
                 f"{expected_copy['multi_group']} · {localized_label}",
             )
-            for route, localized_label in expected_copy["other_routes"][:4]
+            for route, localized_label in expected_copy["other_routes"][:3]
         )
         expected_options.extend(
             (
                 route,
                 f"{expected_copy['piano_group']} · {localized_label}",
             )
-            for route, localized_label in expected_copy["other_routes"][4:]
+            for route, localized_label in expected_copy["other_routes"][3:]
         )
         assert [
             (selector.itemData(index), selector.itemText(index))
@@ -170,22 +167,22 @@ def test_per_track_midi_menu_lists_every_route_with_localized_labels(
         assert all_routes == [route for route, _label in EXPECTED_YOURMT3_ROUTES] + [
             route for route, _label in expected_copy["other_routes"]
         ]
-        assert len(all_routes) == 13
-        assert len(set(all_routes)) == 13
+        assert len(all_routes) == 12
+        assert len(set(all_routes)) == 12
 
         conversions = QSignalSpy(row.midi_conversion_requested)
         row.midi_enabled_checkbox.setChecked(True)
         assert selector.isEnabled() is True
-        selector.setCurrentIndex(selector.findData("miros"))
+        selector.setCurrentIndex(selector.findData("muscriptor"))
         qapp.processEvents()
         assert len(conversions) == 0
         assert row.convert_midi_button.isEnabled() is True
-        assert midi_route_label("miros") in row.midi_status_label.text()
+        assert midi_route_label("muscriptor") in row.midi_status_label.text()
 
         row.convert_midi_button.click()
         qapp.processEvents()
         assert len(conversions) == 1
-        assert conversions[0][0] == "miros"
+        assert conversions[0][0] == "muscriptor"
 
         for route, checkpoint_label in EXPECTED_YOURMT3_ROUTES:
             assert midi_route_label(route) == f"YourMT3+ · {checkpoint_label}"
@@ -258,30 +255,30 @@ def test_per_track_midi_status_machine_is_explicit_and_failure_detail_is_bounded
         assert "未转换" in row.midi_status_label.text()
         row.midi_enabled_checkbox.setChecked(True)
         assert "选择转写模型" in row.midi_status_label.text()
-        route_index = row.midi_model_selector.findData("miros")
+        route_index = row.midi_model_selector.findData("muscriptor")
         row.midi_model_selector.setCurrentIndex(route_index)
         assert "尚未开始转换" in row.midi_status_label.text()
 
-        row.set_midi_conversion_running("miros")
+        row.set_midi_conversion_running("muscriptor")
         assert "正在转 MIDI" in row.midi_status_label.text()
         assert row.midi_enabled_checkbox.isEnabled() is False
         assert row.midi_model_selector.isEnabled() is False
         assert row.convert_midi_button.isEnabled() is False
 
-        row.set_midi_conversion_succeeded("miros", str(midi_path))
+        row.set_midi_conversion_succeeded("muscriptor", str(midi_path))
         assert "MIDI 已生成" in row.midi_status_label.text()
         assert row.open_midi_button.isVisibleTo(row)
         assert row.open_midi_button.text() == "打开文件夹"
 
         full_error = "\n".join(
             (
-                "MIROS 转写失败:",
+                "MuScriptor 转写失败:",
                 'File "adapter_utils.py", line 171, in forward',
-                "torch.OutOfMemoryError: CUDA out of memory while allocating 28 MiB",
+                "torch.OutOfMemoryError: MPS out of memory while allocating 28 MiB",
             )
         )
         row.set_midi_conversion_failed(full_error)
-        assert "CUDA out of memory" in row.midi_status_label.text()
+        assert "MPS out of memory" in row.midi_status_label.text()
         assert "adapter_utils.py" in row.midi_status_label.text()
         assert full_error in row.midi_status_label.text()
         assert full_error == row.midi_status_label.toolTip()
@@ -319,7 +316,6 @@ def test_manual_midi_translation_keys_and_placeholders_match_between_languages()
         key.removeprefix("models.") for key in flattened["zh_CN"] if key.startswith("models.")
     } == {
         "yourmt3",
-        "miros",
         "muscriptor",
         "muscriptor_large",
         "muscriptor_medium",

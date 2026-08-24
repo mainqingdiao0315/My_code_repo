@@ -7,7 +7,6 @@ import os
 import threading
 from contextlib import nullcontext
 from pathlib import Path
-from types import MethodType
 from typing import Callable, Dict, Optional
 
 from download_accompaniment_model import (
@@ -24,12 +23,9 @@ from src.i18n.translator import Translator
 from src.utils.gpu_utils import (
     clear_gpu_memory,
     ensure_accelerator_runtime_compatibility,
-    ensure_cuda_runtime_compatibility,
     get_device,
-    is_unsupported_cuda_architecture_error,
-    rewrite_cuda_runtime_error,
+    rewrite_accelerator_runtime_error,
 )
-from src.utils.openvino_runtime import initialize_openvino_gpu_runtime
 from src.utils.runtime_paths import (
     activate_audio_separator_runtime,
     get_audio_separator_model_dir,
@@ -42,7 +38,6 @@ LEAP_CONFIG_NAME = "leap_xe_config_voc.yaml"
 POLARFORMER_ONNX_NAME = "bs_polarformer_fp16.onnx"
 POLARFORMER_CONFIG_NAME = "model_bs_polarformer_float16.yaml"
 DEFAULT_POLARFORMER_MAX_CHUNK_SIZE = 441_000
-LEAP_XPU_ATTENTION_QUERY_CHUNK_SIZE = 128
 
 # Compatibility constants retained for callers that imported the old names.
 ROFORMER_MODEL = LEAP_CHECKPOINT_NAME
@@ -102,19 +97,8 @@ def _resolve_torch_device(requested_device: Optional[str]):
     import torch
 
     device_name = str(requested_device or get_device(prefer_gpu=True)).strip().lower()
-    if device_name.startswith("cuda"):
-        ensure_cuda_runtime_compatibility(device_name)
-        return torch.device(device_name)
-    if device_name.startswith("xpu"):
-        ensure_accelerator_runtime_compatibility(device_name)
-        return torch.device(device_name)
-    if device_name == "mps":
-        if not torch.backends.mps.is_available():
-            raise RuntimeError("MPS was requested but is unavailable")
-        return torch.device("mps")
-    if device_name == "cpu":
-        return torch.device("cpu")
-    raise ValueError(f"Unsupported Leap XE device: {device_name!r}")
+    ensure_accelerator_runtime_compatibility(device_name)
+    return torch.device("mps")
 
 
 def _leap_reference_forward(model, raw_audio):
@@ -292,110 +276,6 @@ def _leap_reference_forward(model, raw_audio):
     return reconstructed
 
 
-def _forward_leap_attention_in_query_chunks(
-    original_forward: Callable,
-    q,
-    k,
-    v,
-    *,
-    query_chunk_size: int,
-):
-    """Evaluate exact inference attention in bounded query-axis slices.
-
-    Each query row attends to the complete key/value sequence. Splitting only
-    the query axis therefore preserves the model's attention semantics while
-    bounding the temporary ``query_length * key_length`` allocation.
-    """
-
-    import torch
-
-    if query_chunk_size <= 0:
-        raise ValueError(
-            "Leap XE XPU attention query_chunk_size must be positive: " f"{query_chunk_size}"
-        )
-    if q.ndim < 2:
-        raise RuntimeError(
-            "Leap XE attention query tensor must expose a sequence axis at -2: "
-            f"shape={tuple(q.shape)}"
-        )
-
-    query_length = int(q.shape[-2])
-    if query_length <= query_chunk_size:
-        return original_forward(q, k, v)
-
-    outputs = [
-        original_forward(q[..., start : start + query_chunk_size, :], k, v)
-        for start in range(0, query_length, query_chunk_size)
-    ]
-    return torch.cat(outputs, dim=-2)
-
-
-def _enable_leap_xpu_exact_query_chunking(
-    model,
-    device,
-    query_chunk_size: int = LEAP_XPU_ATTENTION_QUERY_CHUNK_SIZE,
-    *,
-    attention_module_type=None,
-) -> int:
-    """Bound Leap XE attention memory on XPU without changing model context."""
-
-    if str(getattr(device, "type", "")).strip().lower() != "xpu":
-        return 0
-    if query_chunk_size <= 0:
-        raise ValueError(
-            "Leap XE XPU attention query_chunk_size must be positive: " f"{query_chunk_size}"
-        )
-
-    if attention_module_type is None:
-        activate_audio_separator_runtime()
-        from audio_separator.separator.uvr_lib_v5.roformer.attend import Attend
-
-        attention_module_type = Attend
-
-    attention_modules = [
-        module for module in model.modules() if isinstance(module, attention_module_type)
-    ]
-    if not attention_modules:
-        raise RuntimeError(
-            "Leap XE XPU attention memory guard found no pinned Attend modules; "
-            "the audio-separator source contract has changed"
-        )
-
-    for module in attention_modules:
-        if getattr(module, "_music_to_midi_xpu_query_chunking", False):
-            raise RuntimeError("Leap XE XPU attention was already query-chunked")
-
-        original_forward = type(module).forward
-
-        def query_chunked_forward(
-            self,
-            q,
-            k,
-            v,
-            _original_forward=original_forward,
-        ):
-            if self.training:
-                raise RuntimeError("Leap XE XPU exact query-chunk attention is inference-only")
-            return _forward_leap_attention_in_query_chunks(
-                lambda query, key, value: _original_forward(self, query, key, value),
-                q,
-                k,
-                v,
-                query_chunk_size=query_chunk_size,
-            )
-
-        module._music_to_midi_xpu_query_chunking = True
-        module.forward = MethodType(query_chunked_forward, module)
-
-    message = (
-        "Leap XE XPU exact query-chunk attention enabled | "
-        f"modules={len(attention_modules)} query_chunk={query_chunk_size}"
-    )
-    logger.info(message)
-    print(message, flush=True)
-    return len(attention_modules)
-
-
 def _build_leap_model(model_config: dict, checkpoint_path: Path, device):
     import torch
 
@@ -450,7 +330,6 @@ def _build_leap_model(model_config: dict, checkpoint_path: Path, device):
         state_dict = checkpoint
     model.load_state_dict(state_dict, strict=True)
     model = model.to(device).eval()
-    _enable_leap_xpu_exact_query_chunking(model, device)
     return model
 
 
@@ -467,14 +346,13 @@ def _resolve_leap_execution_settings(
     configured_use_amp: bool,
     configured_batch_size: int,
 ) -> tuple[bool, int]:
-    """Apply the pinned model's AMP request with an XPU-safe inference batch."""
+    """Apply the pinned model's AMP request for the selected device."""
 
     normalized_device = str(device_type).strip().lower()
     if configured_batch_size <= 0:
         raise ValueError(f"Leap XE batch_size must be positive: {configured_batch_size}")
-    use_amp = bool(configured_use_amp) and normalized_device in {"cuda", "xpu"}
-    batch_size = 1 if normalized_device == "xpu" else configured_batch_size
-    return use_amp, batch_size
+    use_amp = False
+    return use_amp, configured_batch_size
 
 
 def _audio_chunk_progress_message(
@@ -802,41 +680,6 @@ def _resolve_onnx_providers(requested_device: Optional[str], ort_module) -> list
     if not device_name:
         device_name = get_device(prefer_gpu=True)
 
-    if device_name == "cpu":
-        if "CPUExecutionProvider" not in available:
-            raise RuntimeError("ONNX Runtime CPUExecutionProvider is unavailable")
-        return ["CPUExecutionProvider"]
-    if device_name.startswith("cuda"):
-        if "CUDAExecutionProvider" not in available:
-            raise RuntimeError(
-                "CUDA was requested for PolarFormer but ONNX Runtime has no "
-                "CUDAExecutionProvider"
-            )
-        try:
-            device_id = int(device_name.split(":", 1)[1]) if ":" in device_name else 0
-        except ValueError as exc:
-            raise ValueError(f"Invalid CUDA device: {device_name!r}") from exc
-        return [("CUDAExecutionProvider", {"device_id": device_id})]
-    if device_name.startswith("xpu"):
-        if "OpenVINOExecutionProvider" not in available:
-            raise RuntimeError(
-                "Intel XPU was requested for PolarFormer but ONNX Runtime has no "
-                "OpenVINOExecutionProvider; install onnxruntime-openvino==1.24.1 "
-                "and openvino==2025.4.1 in the XPU environment"
-            )
-        try:
-            device_id = int(device_name.split(":", 1)[1]) if ":" in device_name else 0
-        except ValueError as exc:
-            raise ValueError(f"Invalid Intel XPU device: {device_name!r}") from exc
-        if device_id < 0:
-            raise ValueError(f"Invalid Intel XPU device: {device_name!r}")
-        initialize_openvino_gpu_runtime()
-        return [
-            (
-                "OpenVINOExecutionProvider",
-                {"device_type": f"GPU.{device_id}"},
-            )
-        ]
     if device_name == "mps":
         # The official macOS ONNX Runtime wheel does not expose a Metal/MPS
         # execution provider.  Keep the surrounding Leap XE PyTorch leg on
@@ -852,58 +695,24 @@ def _resolve_onnx_providers(requested_device: Optional[str], ort_module) -> list
             "so this ONNX leg runs on CPU while the PyTorch separator remains on MPS"
         )
         return ["CPUExecutionProvider"]
-    raise ValueError(f"Unsupported PolarFormer ONNX device: {device_name!r}")
+    raise ValueError(f"PolarFormer 仅接受 Apple Metal 主运行时，收到 {device_name!r}")
 
 
 def _create_strict_onnx_session(ort_module, onnx_path: Path, providers: list, device: str):
-    """Create an ORT session and enforce the selected accelerator contract.
-
-    CUDA keeps ONNX Runtime's built-in CPU assignment for graph-management ops;
-    the PolarFormer graph cannot initialize when that assignment is disabled.
-    Intel XPU disables both CPU node assignment and Python's runtime EP retry.
-    ONNX Runtime still registers its built-in CPU provider in the returned
-    provider list, so GPU-only execution is proved by both fallback gates plus
-    OpenVINO remaining the primary provider.
-    """
+    """Create an ORT session and enforce the selected accelerator contract."""
 
     session_options = ort_module.SessionOptions()
-    add_entry = getattr(session_options, "add_session_config_entry", None)
-    normalized_device = str(device).strip().lower()
-    strict_gpu_only = normalized_device.startswith("xpu")
-    if strict_gpu_only:
-        if not callable(add_entry):
-            raise RuntimeError(
-                "ONNX Runtime does not expose session.disable_cpu_ep_fallback; "
-                f"cannot prove accelerator-only execution for {device}"
-            )
-        add_entry("session.disable_cpu_ep_fallback", "1")
-
     session = ort_module.InferenceSession(
         str(onnx_path),
         sess_options=session_options,
         providers=providers,
     )
     actual = list(session.get_providers())
-    if normalized_device.startswith("cuda"):
-        if not actual or actual[0] != "CUDAExecutionProvider":
-            raise RuntimeError(
-                "PolarFormer ONNX CUDA provider contract failed: "
-                f"device={device}, expected_primary='CUDAExecutionProvider', actual={actual}"
-            )
-    elif strict_gpu_only:
-        expected = "OpenVINOExecutionProvider"
-        if not actual or actual[0] != expected:
-            raise RuntimeError(
-                "PolarFormer ONNX accelerator provider contract failed: "
-                f"device={device}, expected_primary={expected!r}, actual={actual}"
-            )
-        disable_runtime_fallback = getattr(session, "disable_fallback", None)
-        if not callable(disable_runtime_fallback):
-            raise RuntimeError(
-                "ONNX Runtime does not expose InferenceSession.disable_fallback(); "
-                f"cannot prevent runtime CPU retry for {device}"
-            )
-        disable_runtime_fallback()
+    if not actual or actual[0] != "CPUExecutionProvider":
+        raise RuntimeError(
+            "PolarFormer macOS ONNX provider contract failed: "
+            f"expected_primary='CPUExecutionProvider', actual={actual}"
+        )
     return session
 
 
@@ -913,10 +722,6 @@ def _describe_onnx_session(session, device: str) -> str:
     actual = list(session.get_providers())
     if not actual:
         raise RuntimeError("ONNX Runtime session returned no execution providers")
-    normalized_device = str(device).strip().lower()
-    if normalized_device.startswith("xpu"):
-        device_id = normalized_device.split(":", 1)[1] if ":" in normalized_device else "0"
-        return f"ONNX Runtime · {actual[0]} " f"(GPU.{device_id}; CPU fallback disabled)"
     return f"ONNX Runtime · {' + '.join(actual)}"
 
 
@@ -1249,12 +1054,9 @@ class VocalSeparator:
         except InterruptedError:
             raise
         except RuntimeError as exc:
-            if is_unsupported_cuda_architecture_error(exc):
-                friendly = rewrite_cuda_runtime_error(exc)
-                logger.error("Vocal separation CUDA architecture is incompatible\n%s", friendly)
-                raise RuntimeError(f"人声分离失败（GPU 不兼容）:\n{friendly}") from exc
-            logger.error("Vocal separation failed: %s", exc)
-            raise RuntimeError(f"人声分离失败: {exc}") from exc
+            friendly = rewrite_accelerator_runtime_error(exc, "mps")
+            logger.error("Vocal separation failed: %s", friendly)
+            raise RuntimeError(f"人声分离失败:\n{friendly}") from exc
         except Exception as exc:
             logger.exception("Vocal separation failed")
             raise RuntimeError(f"人声分离失败: {exc}") from exc

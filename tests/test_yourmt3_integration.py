@@ -36,11 +36,15 @@ class TestYourMT3Integration:
 
     def test_model_loading(self):
         """测试模型加载"""
+        import torch
+
         if not YourMT3Transcriber.is_available():
             pytest.skip("YourMT3 MoE 不可用")
+        if not torch.backends.mps.is_available():
+            pytest.skip("当前测试环境无法访问 Apple Metal")
 
         config = Config()
-        config.use_gpu = False  # 使用 CPU 避免 GPU 内存问题
+        config.use_gpu = True
 
         transcriber = YourMT3Transcriber(config)
 

@@ -57,7 +57,6 @@ class ProcessingWorker(QThread):
         self.pipeline = MusicToMidiPipeline(config)
         for attr_name in (
             "yourmt3_transcriber",
-            "miros_transcriber",
             "muscriptor_transcriber",
             "transkun_transcriber",
             "transkun_v2_aug_transcriber",
@@ -102,7 +101,6 @@ class ProcessingWorker(QThread):
                 if self.pipeline:
                     for attr_name in (
                         "yourmt3_transcriber",
-                        "miros_transcriber",
                         "muscriptor_transcriber",
                     ):
                         transcriber = getattr(self.pipeline, attr_name, None)

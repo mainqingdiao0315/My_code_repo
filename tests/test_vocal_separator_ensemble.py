@@ -241,11 +241,11 @@ class VocalSeparatorTwoLegTests(unittest.TestCase):
 
             @staticmethod
             def get_providers():
-                return ["CUDAExecutionProvider", "CPUExecutionProvider"]
+                return ["CPUExecutionProvider"]
 
             @staticmethod
             def get_provider_options():
-                return {"CUDAExecutionProvider": {"use_tf32": "0"}}
+                return {"CPUExecutionProvider": {}}
 
             @staticmethod
             def run(_outputs, _feed, run_options=None):
@@ -272,7 +272,7 @@ class VocalSeparatorTwoLegTests(unittest.TestCase):
             patch("src.core.vocal_separator._load_stereo_audio", return_value=audio),
             patch(
                 "src.core.vocal_separator._resolve_onnx_providers",
-                return_value=[("CUDAExecutionProvider", {"device_id": 0})],
+                return_value=["CPUExecutionProvider"],
             ),
             patch.dict("sys.modules", {"onnxruntime": fake_ort}),
             patch(
@@ -288,7 +288,7 @@ class VocalSeparatorTwoLegTests(unittest.TestCase):
                     audio_path="song.wav",
                     onnx_path=Path("bs_polarformer_fp16.onnx"),
                     config_path=Path("config.yaml"),
-                    requested_device="cuda:0",
+                    requested_device="mps",
                     progress_callback=report_progress,
                     translate=Translator("en_US").t,
                     cancel_check=lambda: None,
@@ -433,7 +433,7 @@ class VocalSeparatorTwoLegTests(unittest.TestCase):
 
             @staticmethod
             def get_providers():
-                return ["CUDAExecutionProvider"]
+                return ["CPUExecutionProvider"]
 
             @staticmethod
             def run(_outputs, _feed, run_options=None):
@@ -460,7 +460,7 @@ class VocalSeparatorTwoLegTests(unittest.TestCase):
                     audio_path="song.wav",
                     onnx_path=Path("model.onnx"),
                     config_path=Path("config.yaml"),
-                    requested_device="cuda:0",
+                    requested_device="mps",
                     progress_callback=None,
                     translate=separator._pt,
                     cancel_check=separator._check_cancelled,
@@ -478,7 +478,7 @@ class VocalSeparatorTwoLegTests(unittest.TestCase):
             ),
             patch(
                 "src.core.vocal_separator._resolve_onnx_providers",
-                return_value=["CUDAExecutionProvider"],
+                return_value=["CPUExecutionProvider"],
             ),
             patch.dict("sys.modules", {"onnxruntime": fake_ort}),
             patch(
@@ -543,7 +543,7 @@ class VocalSeparatorTwoLegTests(unittest.TestCase):
 
             @staticmethod
             def get_providers():
-                return ["CUDAExecutionProvider"]
+                return ["CPUExecutionProvider"]
 
             @staticmethod
             def run(_outputs, _feed, run_options=None):
@@ -566,7 +566,7 @@ class VocalSeparatorTwoLegTests(unittest.TestCase):
             ),
             patch(
                 "src.core.vocal_separator._resolve_onnx_providers",
-                return_value=["CUDAExecutionProvider"],
+                return_value=["CPUExecutionProvider"],
             ),
             patch.dict("sys.modules", {"onnxruntime": fake_ort}),
             patch(
@@ -582,7 +582,7 @@ class VocalSeparatorTwoLegTests(unittest.TestCase):
                     audio_path="song.wav",
                     onnx_path=Path("model.onnx"),
                     config_path=Path("config.yaml"),
-                    requested_device="cuda:0",
+                    requested_device="mps",
                     progress_callback=None,
                     translate=separator._pt,
                     cancel_check=separator._check_cancelled,
@@ -602,73 +602,17 @@ class VocalSeparatorTwoLegTests(unittest.TestCase):
             [0, 200, 400, 600, 800, 1_000],
         )
 
-    def test_leap_xpu_uses_native_fp16_amp_and_single_chunk_batches(self):
+    def test_leap_execution_settings_disable_amp_on_mps(self):
         self.assertEqual(
-            vocal_separator._resolve_leap_execution_settings("xpu", True, 2),
-            (True, 1),
-        )
-        self.assertEqual(
-            vocal_separator._resolve_leap_execution_settings("xpu", False, 2),
-            (False, 1),
-        )
-        self.assertEqual(
-            vocal_separator._resolve_leap_execution_settings("cuda", True, 2),
-            (True, 2),
+            vocal_separator._resolve_leap_execution_settings("mps", True, 2),
+            (False, 2),
         )
         self.assertEqual(
             vocal_separator._resolve_leap_execution_settings("cpu", True, 2),
             (False, 2),
         )
         with self.assertRaisesRegex(ValueError, "batch_size must be positive"):
-            vocal_separator._resolve_leap_execution_settings("xpu", True, 0)
-
-    def test_leap_xpu_query_chunking_is_numerically_equivalent_and_inference_only(self):
-        import torch
-
-        class Attend(torch.nn.Module):
-            def forward(self, q, k, v):
-                scale = q.shape[-1] ** -0.5
-                weights = torch.matmul(q, k.transpose(-1, -2)) * scale
-                return torch.matmul(weights.softmax(dim=-1), v)
-
-        class AttentionModel(torch.nn.Module):
-            def __init__(self):
-                super().__init__()
-                self.attention = Attend()
-
-        torch.manual_seed(7)
-        model = AttentionModel().eval()
-        q = torch.randn(2, 3, 11, 5)
-        k = torch.randn(2, 3, 13, 5)
-        v = torch.randn(2, 3, 13, 7)
-        expected = model.attention(q, k, v)
-
-        enabled = vocal_separator._enable_leap_xpu_exact_query_chunking(
-            model,
-            SimpleNamespace(type="xpu"),
-            query_chunk_size=4,
-            attention_module_type=Attend,
-        )
-        self.assertEqual(enabled, 1)
-        torch.testing.assert_close(model.attention(q, k, v), expected)
-
-        model.train()
-        with self.assertRaisesRegex(RuntimeError, "inference-only"):
-            model.attention(q, k, v)
-
-    def test_leap_query_chunking_leaves_non_xpu_model_untouched(self):
-        class Model:
-            @staticmethod
-            def modules():
-                raise AssertionError("non-XPU path must not inspect the model")
-
-        self.assertEqual(
-            vocal_separator._enable_leap_xpu_exact_query_chunking(
-                Model(),
-                SimpleNamespace(type="cuda"),
-            ),
-            0,
-        )
+            vocal_separator._resolve_leap_execution_settings("mps", True, 0)
 
     def test_polarformer_chunk_size_uses_verified_default_and_explicit_override(self):
         with patch.dict("os.environ", {}, clear=False):

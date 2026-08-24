@@ -9,16 +9,14 @@
     "options": "Options",
     "help": "Show this help and exit",
     "self_test": "Check YourMT3+ availability without opening the GUI",
-    "self_test_no_load": "Check portable resources and the YourMT3+ entrypoint without loading the model",
-    "self_test_miros": "Check MIROS availability without opening the GUI",
-    "miros_worker": "MIROS transcription process"
+    "self_test_no_load": "Check runtime resources and the YourMT3+ entrypoint without loading the model"
   },
   "startup": {
     "application_starting": "Starting Music to MIDI application",
-    "portable_self_test_starting": "Starting portable package self-test",
-    "portable_self_test_failed": "Self-test failed: {reason}",
-    "portable_self_test_passed": "Portable package self-test passed",
-    "portable_self_test_exception": "Self-test exception: {error}",
+    "self_test_starting": "Starting runtime self-test",
+    "self_test_failed": "Self-test failed: {reason}",
+    "self_test_passed": "Runtime self-test passed",
+    "self_test_exception": "Self-test exception: {error}",
     "self_test_loading_yourmt3_model": "Self-test is loading the YourMT3+ model",
     "yourmt3_unavailable": "YourMT3+ is unavailable",
     "detected_4k_passthrough": "Detected a 4K display; using PassThrough DPI rounding policy",
@@ -35,10 +33,6 @@
     "device_config_cpu": "Using CPU as configured",
     "device_accelerator_gpu": "Using {accelerator} GPU: {name} ({device})",
     "device_apple_mps": "Using Apple MPS GPU",
-    "device_intel_xpu": "Using Intel XPU: {name} ({device})",
-    "device_intel_xpu_default": "Using Intel XPU: xpu:0",
-    "device_directml_gpu": "Using DirectML GPU: {name} ({device})",
-    "device_directml_default": "Using DirectML: privateuseone:0",
     "device_no_gpu_cpu": "No GPU detected; using CPU"
   },
   "menu": {
@@ -71,7 +65,7 @@
     "mode": {
       "label": "Processing Mode",
       "smart": "Multi-Instrument MIDI",
-      "smart_tooltip": "Full-mix multi-instrument MIDI with YourMT3+, MIROS, or MuScriptor-large",
+      "smart_tooltip": "Full-mix multi-instrument MIDI with YourMT3+ or MuScriptor",
       "vocal_split": "Vocal/Accompaniment Split (Per-Track MIDI)",
       "vocal_split_tooltip": "Leap XE extracts vocals and PolarFormer extracts accompaniment into two WAV files; each waveform can then use a multi-instrument or piano model",
       "six_stem_split": "Six-Stem Split (Per-Track MIDI)",
@@ -88,8 +82,6 @@
       "smart_hint": "A full mix is converted directly into GM multi-instrument MIDI.",
       "smart_yourmt3_desc": "YourMT3+ Multi-Instrument Transcription",
       "smart_yourmt3_hint": "The selected YourMT3+ model structure converts a full mix into GM multi-instrument MIDI.",
-      "smart_miros_desc": "MIROS (MusicFM) Multi-Instrument Transcription",
-      "smart_miros_hint": "The MusicFM multi-decoder reads a full mix and outputs GM MIDI.",
       "smart_muscriptor_desc": "MuScriptor Multi-Instrument Transcription",
       "smart_muscriptor_hint": "An empty instrument list enables model detection. A selection limits the output to those instruments.",
       "vocal_split_desc": "Leap XE + PolarFormer Vocal/Accompaniment Split",
@@ -119,12 +111,6 @@
       "yourmt3_general_hint": "A full mix is converted directly to GM multi-instrument MIDI with the model structure shown above.",
       "yourmt3_six_stem_hint": "BS-RoFormer SW Fixed produces six WAV files; each resulting track can use a YourMT3+ checkpoint in the result workbench.",
       "vocal_split_yourmt3_midi_hint": "Leap XE and PolarFormer produce vocals and accompaniment WAV files; each resulting track can use a YourMT3+ checkpoint in the result workbench.",
-      "miros": "MIROS (MusicFM)",
-      "miros_midi": "MIROS",
-      "miros_tooltip": "Multi-instrument transcription model based on a MusicFM multi-decoder.",
-      "miros_general_hint": "A full mix is converted directly to GM multi-instrument MIDI.",
-      "miros_six_stem_hint": "BS-RoFormer SW Fixed produces six WAV files; each resulting track can use MIROS in the result workbench.",
-      "vocal_split_miros_midi_hint": "Leap XE and PolarFormer produce vocals and accompaniment WAV files; each resulting track can use MIROS in the result workbench.",
       "muscriptor": "MuScriptor",
       "muscriptor_midi": "MuScriptor",
       "muscriptor_tooltip": "Large, Medium, and Small are available with automatic detection or output limited to selected instruments.",
@@ -336,7 +322,6 @@
           "busy": "Another transcription task is running. The next one can start after it finishes or stops.",
           "models": {
             "yourmt3": "YourMT3+ (Multi-Instrument)",
-            "miros": "MIROS (MusicFM) (Multi-Instrument)",
             "muscriptor": "MuScriptor-large (Multi-Instrument, hard constraints)",
             "muscriptor_large": "MuScriptor Large (Multi-Instrument, quality first)",
             "muscriptor_medium": "MuScriptor Medium (Multi-Instrument, balanced)",
@@ -358,76 +343,6 @@
           "other": "Other"
         }
       }
-    }
-  },
-  "space": {
-    "app": {
-      "title": "Music to MIDI",
-      "subtitle": "Audio to editable MIDI"
-    },
-    "ui": {
-      "audio_section": "Audio Input",
-      "audio_input": "Drop audio file here, or click to select",
-      "audio_hint": "Supports MP3, WAV, FLAC, OGG, M4A (automatically converted to WAV for processing)",
-      "track_section": "Processing Settings",
-      "mode_label": "Processing Mode",
-      "vocal_split_merge_midi": "Compatibility option (vocal separation creates two WAV files)",
-      "convert_button": "▶  Start Conversion",
-      "device": "Current device",
-      "zerogpu_device": "ZeroGPU (GPU allocated only while processing)",
-      "zerogpu_note": " (ZeroGPU is suited to short clips. Conversion requires sign-in; free accounts receive 5 GPU minutes per day and each request is limited to 300 GPU seconds. Longer audio can use Colab, the desktop app, or a dedicated GPU.)",
-      "result_section": "Processing Result",
-      "status_label": "Status",
-      "status_placeholder": "Waiting for conversion...",
-      "download_section": "Download Output Files",
-      "download_label": "Available to download after conversion",
-      "logs_section": "Processing Log",
-      "logs_label": "Live Processing Information",
-      "logs_placeholder": "Logs will appear here...",
-      "footer_powered_by": "Powered by"
-    },
-    "mode": {
-      "smart": "Multi-Instrument MIDI",
-      "vocal_split": "Vocal/Accompaniment Split",
-      "six_stem_split": "Six-Stem Split",
-      "piano_transkun": "Piano Transcription (TransKun)",
-      "piano_transkun_v2_aug": "Piano Transcription (TransKun V2 Aug)",
-      "piano_aria_amt": "Piano Transcription (Aria-AMT)",
-      "piano_bytedance_pedal": "Piano Transcription (ByteDance Pedal)",
-      "smart_info": "YourMT3+, MIROS, or MuScriptor can convert a full mix directly into multi-instrument MIDI.",
-      "vocal_split_info": "Leap XE and PolarFormer produce vocals and accompaniment WAV files. Convert either track to MIDI from the result workbench.",
-      "six_stem_split_info": "BS-RoFormer SW produces bass, drums, guitar, piano, vocals, and other WAV files. Convert tracks to MIDI from the result workbench.",
-      "piano_transkun_info": "TransKun transcribes solo piano directly into piano MIDI.",
-      "piano_transkun_v2_aug_info": "TransKun V2 Aug uses the data-augmented checkpoint and outputs piano MIDI.",
-      "piano_aria_amt_info": "Aria-AMT transcribes solo piano directly into piano MIDI.",
-      "piano_bytedance_pedal_info": "ByteDance Pedal transcribes solo piano and retains sustain-pedal CC64."
-    },
-    "log": {
-      "start": "Starting audio to MIDI processing",
-      "audio_file": "Audio file",
-      "processing_mode": "Processing mode",
-      "complete": "Conversion complete!"
-    },
-    "error": {
-      "upload_required": "No audio file has been uploaded",
-      "unsupported_mode": "Unrecognized processing mode: {mode}",
-      "conversion_failed": "Conversion failed: {error}",
-      "zerogpu_clip_too_long": "This audio is estimated to require {estimate:.0f} GPU seconds, above the {limit}-second free-account limit. Short clips can run on ZeroGPU; complete audio can use Colab, the desktop app, or a dedicated GPU."
-    },
-    "status": {
-      "complete_header": "--- Conversion Complete ---",
-      "elapsed": "Elapsed",
-      "seconds": "seconds",
-      "total_notes": "Total notes",
-      "device": "Device",
-      "merged_midi": "Merged MIDI",
-      "stem_midi_count": "Stem MIDI count",
-      "stem_midi_count_suffix": "",
-      "separated_audio": "Separated WAV files",
-      "accompaniment_midi": "Accompaniment MIDI",
-      "vocal_midi": "Vocal MIDI",
-      "midi_file": "MIDI file",
-      "output_retention": "Downloads enter expiration cleanup after {hours:g} hours; failed jobs are removed immediately and this instance's results are removed on normal process exit."
     }
   },
   "progress": {
@@ -470,12 +385,6 @@
     "parsing_precise_instruments": "Parsing precise instruments...",
     "found_precise_instruments_notes": "Found {instrument_count} precise instruments, {note_count} notes",
     "found_instruments_drums": "Found {instrument_count} instruments + {drum_count} drum pitches",
-    "preparing_miros": "Preparing MIROS...",
-    "running_miros": "Transcribing with MIROS...",
-    "running_miros_elapsed": "MIROS is transcribing · {seconds}s elapsed",
-    "parsing_miros_midi": "Preparing MIROS MIDI...",
-    "miros_precise_complete": "MIROS transcription parsed: {note_count} notes",
-    "miros_complete": "MIROS transcription complete",
     "preparing_six_stem_separator": "Preparing six-stem separation...",
     "loaded_model": "Loaded model: {model}",
     "normalizing_stem_files": "Preparing stem files...",
@@ -491,7 +400,6 @@
     "audio_chunk_progress": "{model} {role} · chunk {done}/{total} · about {chunk_seconds}s each",
     "audio_chunk_role_vocals": "vocals",
     "audio_chunk_role_accompaniment": "accompaniment",
-    "cpu_retry": "Detected an unsupported NVIDIA GPU architecture, retrying on CPU...",
     "saving_separation_results": "Saving separation results...",
     "separation_complete": "Separation complete",
     "separation_only_ready": "Audio ready; preparing WAV tracks",
@@ -531,7 +439,7 @@
     "progress_timing_pending": "{processed} / {total} · {elapsed} elapsed · estimating time remaining",
     "progress_complete": "{processed} / {total} · {elapsed} elapsed",
     "slow_hint_large": "Processing has exceeded 10 minutes. {model} is the quality-focused tier and generates five-second chunks sequentially to preserve sustained notes and instrument continuity. Device: {gpu} ({device}, {precision}); progress {completed}/{total}; about {seconds_per_chunk} seconds per chunk; elapsed time is {realtime_factor}× the processed audio duration. Medium or Small is usually faster.",
-    "slow_hint_cpu": "Processing has exceeded 10 minutes. {model} is running on {device} without a CUDA GPU; progress {completed}/{total}, about {seconds_per_chunk} seconds per chunk. An NVIDIA GPU can reduce processing time, and the full log can be used to check CUDA configuration.",
+    "slow_hint_cpu": "Processing has exceeded 10 minutes. {model} is waiting for Apple Metal (MPS); progress {completed}/{total}, about {seconds_per_chunk} seconds per chunk.",
     "slow_hint_check": "Processing has exceeded 10 minutes. {model} is using {gpu} ({device}, {precision}); progress {completed}/{total}; about {seconds_per_chunk} seconds per chunk; elapsed time is {realtime_factor}× the processed audio duration. An increasing chunk number means the job is progressing; if it remains unchanged, the full log and GPU status can help diagnose it.",
     "preview_waiting": "Playback starts after the first chunk containing notes",
     "preview_rendering": "Rendering playable SoundFont audio for chunk {completed}/{total}…",

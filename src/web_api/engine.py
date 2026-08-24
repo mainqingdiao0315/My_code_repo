@@ -178,27 +178,6 @@ class InferenceEngine:
         track_id: str | None = None,
         tempo_source_path: Path | None = None,
     ) -> ExecutionResult:
-        from src.web_api.inference_process import (
-            XpuInferenceProcess,
-            should_isolate_xpu_inference,
-        )
-
-        if should_isolate_xpu_inference(options):
-            isolated = XpuInferenceProcess()
-            processor_callback(isolated)
-            try:
-                return isolated.run(
-                    kind=kind,
-                    source_path=source_path,
-                    output_dir=output_dir,
-                    options=options,
-                    progress_callback=progress_callback,
-                    track_id=track_id,
-                    tempo_source_path=tempo_source_path,
-                )
-            finally:
-                processor_callback(None)
-
         return self._run_direct(
             kind=kind,
             source_path=source_path,

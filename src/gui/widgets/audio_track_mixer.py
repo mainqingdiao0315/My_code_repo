@@ -34,7 +34,6 @@ from PyQt6.QtWidgets import (
 )
 
 from src.core.manual_midi import (
-    MIDI_ROUTE_MIROS,
     MIDI_ROUTE_MUSCRIPTOR,
     MIDI_ROUTE_MUSCRIPTOR_MEDIUM,
     MIDI_ROUTE_MUSCRIPTOR_SMALL,
@@ -103,7 +102,6 @@ def midi_route_label(route: str) -> str:
         model_label = info.get("ui_label") or info.get("name") or model_name
         return f"YourMT3+ · {model_label}"
     labels = {
-        MIDI_ROUTE_MIROS: t("dialogs.complete.audio_tracks.manual_midi.models.miros"),
         MIDI_ROUTE_MUSCRIPTOR: t(
             "dialogs.complete.audio_tracks.manual_midi.models.muscriptor_large"
         ),
@@ -428,10 +426,6 @@ class _AudioTrackRow(QFrame):
                     f"{multi_label} · {midi_route_label(route)}",
                     route,
                 )
-            self._add_midi_route_action(
-                f"{multi_label} · {midi_route_label(MIDI_ROUTE_MIROS)}",
-                MIDI_ROUTE_MIROS,
-            )
             for route in (
                 MIDI_ROUTE_MUSCRIPTOR,
                 MIDI_ROUTE_MUSCRIPTOR_MEDIUM,

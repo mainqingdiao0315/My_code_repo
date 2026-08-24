@@ -355,7 +355,7 @@ class AudioTrackMixerTests(unittest.TestCase):
 
         self.assertEqual(row.name_label.text(), "♪  reference")
         self.assertFalse(row.midi_enabled_checkbox.isChecked())
-        self.assertEqual(row.midi_model_selector.count(), 14)
+        self.assertEqual(row.midi_model_selector.count(), 13)
         self.assertFalse(row.convert_midi_button.isEnabled())
         self.assertIn("not converted", row.midi_status_label.text())
 
@@ -547,7 +547,7 @@ class MainWindowAudioTimelineTests(unittest.TestCase):
 
         with mock.patch.object(MainWindow, "_start_gpu_detection", return_value=None):
             window = MainWindow(Config(language="en_US"))
-        midi_path = "C:/output/midi/miros/drums.mid"
+        midi_path = "/tmp/output/midi/muscriptor/drums.mid"
         try:
             with (
                 mock.patch("src.gui.main_window.AudioTrackMixerWidget", _FakeMixer),

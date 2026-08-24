@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import argparse
-import ctypes
 import logging
-import signal
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -17,15 +15,6 @@ from src.web_frontend.config import (
     write_frontend_config,
 )
 from src.web_frontend.server import FrontendServer
-
-
-def _install_windows_break_handler() -> None:
-    if sys.platform != "win32":
-        return
-    sigbreak = getattr(signal, "SIGBREAK", None)
-    if sigbreak is None:
-        raise RuntimeError("当前 Windows Python 运行时缺少 SIGBREAK 支持")
-    signal.signal(sigbreak, signal.default_int_handler)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -42,7 +31,6 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    _install_windows_break_handler()
     args = _parser().parse_args(argv)
     config_path = (
         Path(args.config).expanduser().resolve() if args.config else default_frontend_config_path()
@@ -78,10 +66,7 @@ def main(argv: list[str] | None = None) -> int:
 
 def _show_fatal_error(message: str) -> None:
     logging.getLogger(__name__).critical(message, exc_info=True)
-    if sys.platform == "win32" and getattr(sys, "frozen", False):
-        ctypes.windll.user32.MessageBoxW(0, message, "Music to MIDI Frontend", 0x10)
-    else:
-        print(message, file=sys.stderr)
+    print(message, file=sys.stderr)
 
 
 if __name__ == "__main__":

@@ -7,8 +7,8 @@ from pathlib import Path
 
 _IGNORED_NAMES = {"__pycache__", ".pytest_cache", ".coverage", ".DS_Store"}
 _TEXT_SUFFIXES = {"", ".ini", ".md", ".py", ".sh", ".txt"}
-PATCHED_YOURMT3_MANIFEST_SHA256 = "05440b00738f2ebceee3067a12ee1b3ee87bbb976165149050f1f803c2059209"
-PATCHED_YOURMT3_MANIFEST_FILE_COUNT = 106
+PATCHED_YOURMT3_MANIFEST_SHA256 = "a51e21992e7b51502c4f6559d58c650008c40b78e3ace0378d3efbde894a228b"
+PATCHED_YOURMT3_MANIFEST_FILE_COUNT = 40
 
 
 def _identity_bytes(path: Path) -> bytes:
@@ -32,8 +32,7 @@ def calculate_yourmt3_source_manifest(source_dir: Path | str) -> tuple[str, int]
             and path.suffix.lower() not in {".pyc", ".pyo"}
             and not any(part in _IGNORED_NAMES for part in path.relative_to(root).parts)
         ),
-        # Sort by the POSIX relative path so the manifest is identical on
-        # Windows (backslash path ordering) and Linux (forward slash).
+        # Preserve deterministic path ordering across supported POSIX filesystems.
         key=lambda path: path.relative_to(root).as_posix(),
     )
     if not files:

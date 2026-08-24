@@ -1,8 +1,7 @@
 """Exercise every desktop route through Qt controls with real audio.
 
 The runner deliberately uses Qt's offscreen platform: it emits the same file
-selection signal and clicks the same buttons as the desktop application, while
-leaving the interactive Windows desktop untouched.  Model inference, Beat This
+selection signal and clicks the same buttons as the desktop application. Model inference, Beat This
 analysis, official MIDI writers, separation, and artifact validation are real.
 """
 
@@ -350,7 +349,6 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             "tempo_mode": "fixed_manual",
             "custom_bpm": 123.4,
         },
-        {"name": "smart-miros", "mode": "smart", "backend": "miros"},
         {
             "name": "smart-muscriptor-large",
             "mode": "smart",

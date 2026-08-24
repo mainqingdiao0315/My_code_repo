@@ -15,7 +15,7 @@ from typing import Any, Callable, Optional
 
 from src.core.transkun_transcriber import TranskunTranscriber, _transkun_worker
 from src.models.data_models import Config
-from src.utils.gpu_utils import clear_gpu_memory, rewrite_cuda_runtime_error
+from src.utils.gpu_utils import clear_gpu_memory, rewrite_accelerator_runtime_error
 from src.utils.midi_output import (
     publish_midi_output,
     remove_temporary_midi,
@@ -241,7 +241,7 @@ class TranskunV2AugTranscriber(TranskunTranscriber):
         except InterruptedError:
             raise
         except Exception as exc:
-            friendly_message = rewrite_cuda_runtime_error(exc, device)
+            friendly_message = rewrite_accelerator_runtime_error(exc, device)
             raise RuntimeError(f"TransKun V2 Aug 转写失败: {friendly_message}") from exc
         finally:
             cleanup_process = getattr(self, "_process", None)

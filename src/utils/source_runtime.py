@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import platform
 import sys
 from pathlib import Path
 
@@ -29,17 +30,8 @@ def _is_within(path: Path, parent: Path) -> bool:
         return False
 
 
-def _expected_venv_paths(project_root: Path, platform_name: str) -> tuple[Path, Path]:
-    accelerator = os.environ.get("MUSIC_TO_MIDI_ACCELERATOR", "").strip().lower()
-    if accelerator == "xpu":
-        venv_name = "venv-xpu"
-    elif accelerator == "mps":
-        venv_name = ".venv-macos"
-    else:
-        venv_name = "venv"
-    venv_root = project_root / venv_name
-    if platform_name == "nt":
-        return venv_root, venv_root / "Scripts" / "python.exe"
+def _expected_venv_paths(project_root: Path) -> tuple[Path, Path]:
+    venv_root = project_root / ".venv-macos"
     return venv_root, venv_root / "bin" / "python"
 
 
@@ -58,14 +50,18 @@ def validate_source_runtime_environment(
     prefix: str | Path | None = None,
     base_prefix: str | Path | None = None,
     platform_name: str | None = None,
-    frozen: bool | None = None,
+    machine: str | None = None,
     version_info: tuple[int, int] | None = None,
     pointer_bits: int | None = None,
 ) -> str:
     """Return a source-environment error, or an empty string when exact."""
 
-    if frozen if frozen is not None else bool(getattr(sys, "frozen", False)):
-        return ""
+    runtime_platform = (platform_name or sys.platform).lower()
+    if runtime_platform != "darwin":
+        return f"源码运行仅支持 macOS: actual={runtime_platform}"
+    runtime_machine = (machine or platform.machine()).lower()
+    if runtime_machine not in {"arm64", "aarch64"}:
+        return f"源码运行仅支持 Apple Silicon: actual={runtime_machine}"
 
     runtime_version = version_info or (sys.version_info.major, sys.version_info.minor)
     if not SUPPORTED_SOURCE_PYTHON_MIN <= runtime_version <= SUPPORTED_SOURCE_PYTHON_MAX:
@@ -78,8 +74,7 @@ def validate_source_runtime_environment(
         return f"源码运行仅支持 64 位 Python: actual={runtime_pointer_bits}-bit"
 
     root = Path(project_root or PROJECT_ROOT).absolute()
-    platform_value = platform_name or os.name
-    expected_venv, expected_python = _expected_venv_paths(root, platform_value)
+    expected_venv, expected_python = _expected_venv_paths(root)
     pyvenv_cfg = expected_venv / "pyvenv.cfg"
     if not pyvenv_cfg.is_file():
         return f"项目虚拟环境配置不存在: {pyvenv_cfg}"
@@ -132,28 +127,27 @@ def validate_source_runtime_identity(
     prefix: str | Path | None = None,
     base_prefix: str | Path | None = None,
     platform_name: str | None = None,
-    frozen: bool | None = None,
+    machine: str | None = None,
     version_info: tuple[int, int] | None = None,
     pointer_bits: int | None = None,
 ) -> str:
     """Validate the project venv and its exact official MuScriptor source."""
 
-    frozen_value = frozen if frozen is not None else bool(getattr(sys, "frozen", False))
     environment_error = validate_source_runtime_environment(
         project_root,
         executable=executable,
         prefix=prefix,
         base_prefix=base_prefix,
         platform_name=platform_name,
-        frozen=frozen_value,
+        machine=machine,
         version_info=version_info,
         pointer_bits=pointer_bits,
     )
-    if environment_error or frozen_value:
+    if environment_error:
         return environment_error
 
     root = Path(project_root or PROJECT_ROOT).absolute()
-    expected_venv, _ = _expected_venv_paths(root, platform_name or os.name)
+    expected_venv, _ = _expected_venv_paths(root)
     expected_venv = expected_venv.resolve()
     try:
         installed_root = (
@@ -185,17 +179,9 @@ def source_runtime_failure_message(
     platform_name: str | None = None,
 ) -> str:
     root = Path(project_root or PROJECT_ROOT).absolute()
-    platform_value = platform_name or os.name
-    _, expected_python = _expected_venv_paths(root, platform_value)
-    if platform_value == "nt":
-        repair_command = ".\\install.bat"
-        launch_command = ".\\run.bat"
-    elif os.environ.get("MUSIC_TO_MIDI_ACCELERATOR", "").strip().lower() == "mps":
-        repair_command = "./install_macos.sh"
-        launch_command = "./run_macos.sh"
-    else:
-        repair_command = "./install.sh"
-        launch_command = "./run.sh"
+    _, expected_python = _expected_venv_paths(root)
+    repair_command = "./install_macos.sh"
+    launch_command = "./run_macos.sh"
     return "\n".join(
         (
             f"源码运行时校验失败: {error}",

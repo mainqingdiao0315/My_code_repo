@@ -46,7 +46,7 @@ def model_notes_payload(
             program = 65
         elif program == 101:
             program = 53
-        # YourMT3/MIROS token velocities are binary; their official MIDI writer
+        # YourMT3 token velocities are binary; its official MIDI writer
         # deliberately renders every positive event at velocity 100.
         velocity = 100 if int(getattr(note, "velocity", 1)) > 0 else 1
         payload.append(

@@ -472,8 +472,6 @@ class TrackPanel(QGroupBox):
         backend = self.get_transcription_backend()
         if backend == MultiInstrumentModel.MUSCRIPTOR.value:
             return t("main.engine.muscriptor_tooltip")
-        if backend == MultiInstrumentModel.MIROS.value:
-            return t("main.engine.miros_tooltip")
         if mode in {ProcessingMode.VOCAL_SPLIT.value, ProcessingMode.SIX_STEM_SPLIT.value}:
             return t("main.engine.yourmt3_midi_tooltip")
         return t("main.engine.yourmt3_tooltip")
@@ -500,8 +498,6 @@ class TrackPanel(QGroupBox):
             return t("main.mode.piano_aria_amt_desc")
         if mode == ProcessingMode.PIANO_BYTEDANCE_PEDAL.value:
             return t("main.mode.piano_bytedance_pedal_desc")
-        if self.get_multi_instrument_model() == MultiInstrumentModel.MIROS.value:
-            return t("main.mode.smart_miros_desc")
         if self.get_multi_instrument_model() == MultiInstrumentModel.MUSCRIPTOR.value:
             return t("main.mode.smart_muscriptor_desc")
         if self.get_multi_instrument_model() == MultiInstrumentModel.YOURMT3.value:
@@ -522,8 +518,6 @@ class TrackPanel(QGroupBox):
             return t("main.mode.piano_aria_amt_hint")
         if mode == ProcessingMode.PIANO_BYTEDANCE_PEDAL.value:
             return t("main.mode.piano_bytedance_pedal_hint")
-        if self.get_multi_instrument_model() == MultiInstrumentModel.MIROS.value:
-            return t("main.mode.smart_miros_hint")
         if self.get_multi_instrument_model() == MultiInstrumentModel.MUSCRIPTOR.value:
             return t("main.mode.smart_muscriptor_hint")
         if self.get_multi_instrument_model() == MultiInstrumentModel.YOURMT3.value:
@@ -558,18 +552,15 @@ class TrackPanel(QGroupBox):
         if mode == ProcessingMode.SIX_STEM_SPLIT.value:
             return [
                 (t("main.engine.yourmt3_midi"), MultiInstrumentModel.YOURMT3.value),
-                (t("main.engine.miros_midi"), MultiInstrumentModel.MIROS.value),
                 (t("main.engine.muscriptor_midi"), MultiInstrumentModel.MUSCRIPTOR.value),
             ]
         if mode == ProcessingMode.VOCAL_SPLIT.value:
             return [
                 (t("main.engine.yourmt3_midi"), MultiInstrumentModel.YOURMT3.value),
-                (t("main.engine.miros_midi"), MultiInstrumentModel.MIROS.value),
                 (t("main.engine.muscriptor_midi"), MultiInstrumentModel.MUSCRIPTOR.value),
             ]
         return [
             (t("main.engine.yourmt3"), MultiInstrumentModel.YOURMT3.value),
-            (t("main.engine.miros"), MultiInstrumentModel.MIROS.value),
             (t("main.engine.muscriptor"), MultiInstrumentModel.MUSCRIPTOR.value),
         ]
 

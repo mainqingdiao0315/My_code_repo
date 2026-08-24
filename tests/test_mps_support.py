@@ -8,7 +8,6 @@ from unittest.mock import patch
 import src.utils.gpu_utils as gpu_utils
 from src.core.aria_amt_transcriber import AriaAmtTranscriber
 from src.core.bytedance_piano_transcriber import ByteDancePianoTranscriber
-from src.core.miros_transcriber import MirosTranscriber
 from src.core.beat_this_tracker import get_beat_this_checkpoint_path
 from src.core.transkun_transcriber import TranskunTranscriber
 from src.core.vocal_separator import _resolve_onnx_providers
@@ -85,9 +84,9 @@ def test_piano_wrappers_select_an_explicit_mps_device():
         aria_runtime.assert_called_once_with("mps")
 
 
-def test_aria_non_cuda_path_accepts_mps_and_keeps_explicit_cache_setup():
+def test_aria_path_accepts_mps_and_keeps_explicit_cache_setup():
     source = inspect.getsource(__import__("src.core.aria_amt_transcriber", fromlist=["*"]))
-    assert 'target.type not in {"xpu", "mps"}' in source
+    assert 'target.type != "mps"' in source
     assert "_setup_aria_decoder_cache_on_accelerator(" in source
 
 
@@ -95,12 +94,6 @@ def test_polarformer_mps_request_is_an_explicit_cpu_onnx_boundary():
     ort = SimpleNamespace(get_available_providers=lambda: ["CPUExecutionProvider"])
 
     assert _resolve_onnx_providers("mps", ort) == ["CPUExecutionProvider"]
-
-
-def test_miros_rejects_unvalidated_mps_instead_of_falling_back_to_cpu():
-    source = inspect.getsource(MirosTranscriber.transcribe_to_midi)
-    assert 'if device == "mps"' in source
-    assert "请选择 YourMT3+ 或 MuScriptor 以使用 Metal 推理" in source
 
 
 def test_macos_scripts_keep_models_untouched_and_disable_mps_cpu_fallback():
@@ -117,7 +110,6 @@ def test_repository_models_directory_is_used_for_beat_this(monkeypatch, tmp_path
     model_path = tmp_path / "models" / "beat_this" / "final0.ckpt"
     model_path.parent.mkdir(parents=True)
     model_path.write_bytes(b"checkpoint")
-    monkeypatch.setattr("src.core.beat_this_tracker.is_frozen_app", lambda: False)
     monkeypatch.setattr("src.core.beat_this_tracker.get_project_root", lambda: tmp_path)
 
     assert get_beat_this_checkpoint_path() == model_path
@@ -136,10 +128,5 @@ def test_mps_model_residency_accepts_pytorchs_mps_zero_tensor_index(monkeypatch)
         def named_buffers():
             return []
 
-    monkeypatch.setattr(
-        gpu_utils,
-        "_get_torch",
-        lambda: SimpleNamespace(device=lambda name: SimpleNamespace(type=name, index=None)),
-    )
-
+    monkeypatch.setattr(gpu_utils, "ensure_mps_runtime_compatibility", lambda _device: None)
     gpu_utils.ensure_module_on_device(FakeModule(), "mps", "Beat This model")

@@ -1,6 +1,6 @@
 """Shared explicit per-track MIDI route configuration.
 
-This module deliberately has no GUI dependency so desktop, Space, and Colab
+This module deliberately has no GUI dependency so desktop and local Web/API
 all use the same route contract after a WAV-only separation job.
 """
 
@@ -18,7 +18,6 @@ from src.models.data_models import (
 from src.models.muscriptor_instruments import validate_muscriptor_instruments
 
 MIDI_ROUTE_YOURMT3_PREFIX = f"{MultiInstrumentModel.YOURMT3.value}:"
-MIDI_ROUTE_MIROS = MultiInstrumentModel.MIROS.value
 # Keep the original route id as the Large compatibility route so existing
 # result directories and saved track state remain valid.
 MIDI_ROUTE_MUSCRIPTOR = MultiInstrumentModel.MUSCRIPTOR.value
@@ -50,7 +49,6 @@ MUSCRIPTOR_MANUAL_ROUTES = (
 MANUAL_MIDI_ROUTES = tuple(
     f"{MIDI_ROUTE_YOURMT3_PREFIX}{model.value}" for model in YOURMT3_MANUAL_MODELS
 ) + (
-    MIDI_ROUTE_MIROS,
     *MUSCRIPTOR_MANUAL_ROUTES,
     MIDI_ROUTE_PIANO_TRANSKUN,
     MIDI_ROUTE_PIANO_TRANSKUN_V2_AUG,
@@ -91,7 +89,7 @@ def build_manual_midi_config(
     selected_route = _validate_manual_midi_route(route)
     config = Config.from_dict(base_config.to_dict())
     # A selection belongs only to the clicked MuScriptor route. Never leak a
-    # previous direct-job constraint into YourMT3, MIROS, or a piano backend.
+    # previous direct-job constraint into YourMT3 or a piano backend.
     config.muscriptor_instruments = []
 
     if selected_route.startswith(MIDI_ROUTE_YOURMT3_PREFIX):
@@ -100,10 +98,6 @@ def build_manual_midi_config(
         config.transcription_backend = MultiInstrumentModel.YOURMT3.value
         config.multi_instrument_model = MultiInstrumentModel.YOURMT3.value
         config.yourmt3_model = model_name
-    elif selected_route == MIDI_ROUTE_MIROS:
-        config.processing_mode = ProcessingMode.SMART.value
-        config.transcription_backend = MultiInstrumentModel.MIROS.value
-        config.multi_instrument_model = MultiInstrumentModel.MIROS.value
     elif is_muscriptor_midi_route(selected_route):
         config.processing_mode = ProcessingMode.SMART.value
         config.transcription_backend = MultiInstrumentModel.MUSCRIPTOR.value

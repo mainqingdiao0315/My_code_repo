@@ -4,7 +4,6 @@
 
 import logging
 import os
-import platform
 import sys
 import time as _time
 from html import escape
@@ -134,45 +133,29 @@ class ElidingLabel(QLabel):
 
 
 def get_app_dir() -> Path:
-    """
-    获取应用程序所在目录（用于输出文件）
-
-    对于打包后的应用，返回可执行文件所在的目录
-    对于开发环境，返回项目根目录
-    """
-    if getattr(sys, "frozen", False):
-        # PyInstaller 打包后的环境 - 使用可执行文件所在目录
-        return Path(sys.executable).parent
-    else:
-        # 开发环境 - 使用项目根目录
-        return Path(__file__).parent.parent.parent
+    """获取源码项目根目录（用于默认输出文件）。"""
+    return Path(__file__).parent.parent.parent
 
 
 def get_ui_font(size: int = 10, bold: bool = False) -> "QFont":
-    """获取跨平台UI字体，支持中文显示"""
+    """获取支持中文显示的 POSIX 桌面字体。"""
     from PyQt6.QtGui import QFontDatabase
 
     weight = QFont.Weight.Bold if bold else QFont.Weight.Normal
-    if platform.system() == "Windows":
-        return QFont("Microsoft YaHei UI", size, weight)
-    else:
-        # Linux/WSL: Noto Sans CJK 支持中文，回退到 Ubuntu/DejaVu
-        available = QFontDatabase.families()
-        for family in ("Noto Sans CJK SC", "WenQuanYi Micro Hei", "Ubuntu", "DejaVu Sans"):
-            if family in available:
-                return QFont(family, size, weight)
-        return QFont("Noto Sans CJK SC", size, weight)
+    available = QFontDatabase.families()
+    for family in ("PingFang SC", "Helvetica Neue", "Arial"):
+        if family in available:
+            return QFont(family, size, weight)
+    return QFont("sans-serif", size, weight)
 
 
 def get_monospace_font(size: int = 11) -> "QFont":
-    """获取跨平台等宽字体"""
-    if platform.system() == "Windows":
-        return QFont("Consolas", size)
-    else:
-        font = QFont("Ubuntu Mono", size)
-        if not font.exactMatch():
-            font = QFont("DejaVu Sans Mono", size)
-        return font
+    """获取 macOS 可用的等宽字体。"""
+    for family in ("SF Mono", "Menlo", "Monaco"):
+        font = QFont(family, size)
+        if font.exactMatch():
+            return font
+    return QFont("monospace", size)
 
 
 def get_icon_path(name: str) -> str:
@@ -210,11 +193,7 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(320, 240)
         self._fit_to_available_screen()
 
-        # 设置应用图标（Linux使用PNG，Windows使用ICO）
-        if platform.system() == "Windows":
-            icon_path = get_icon_path("app.ico")
-        else:
-            icon_path = get_icon_path("app_icon.png")
+        icon_path = get_icon_path("app_icon.png")
         if os.path.exists(icon_path):
             self.setWindowIcon(QIcon(icon_path))
 
@@ -996,8 +975,7 @@ class MainWindow(QMainWindow):
     def _update_start_button_label(self, mode: str):
         """Split modes only separate WAVs; direct modes convert to MIDI.
 
-        The button text mirrors the Space and Colab action labels so every
-        platform presents the same workflow wording.
+        Desktop and local Web/API present the same workflow wording.
         """
         if mode in {
             ProcessingMode.VOCAL_SPLIT.value,
@@ -1543,8 +1521,6 @@ class MainWindow(QMainWindow):
         backend = config.get_effective_multi_instrument_model()
         if backend == MultiInstrumentModel.MUSCRIPTOR.value:
             return f"MuScriptor-{config.muscriptor_model}"
-        if backend == MultiInstrumentModel.MIROS.value:
-            return "MIROS (MusicFM)"
         return midi_route_label(f"{MIDI_ROUTE_YOURMT3_PREFIX}{config.yourmt3_model}")
 
     def _browse_output_dir(self):
@@ -2004,28 +1980,13 @@ class MainWindow(QMainWindow):
         """打开输出文件夹"""
         import subprocess
 
-        folder_path = os.path.dirname(file_path)
-
-        if sys.platform == "win32":
-            # Windows: 使用 explorer 打开并选中文件
-            subprocess.run(["explorer", "/select,", file_path.replace("/", "\\")])
-        elif sys.platform == "darwin":
-            # macOS: 使用 Finder 打开
-            subprocess.run(["open", "-R", file_path])
-        else:
-            # Linux: 使用默认文件管理器
-            subprocess.run(["xdg-open", folder_path])
+        subprocess.run(["open", "-R", file_path])
 
     def _open_midi_file(self, file_path: str):
         """使用默认程序打开MIDI文件"""
         import subprocess
 
-        if sys.platform == "win32":
-            os.startfile(file_path)
-        elif sys.platform == "darwin":
-            subprocess.run(["open", file_path])
-        else:
-            subprocess.run(["xdg-open", file_path])
+        subprocess.run(["open", file_path])
 
     def _on_error(self, error_msg: str):
         """处理错误"""

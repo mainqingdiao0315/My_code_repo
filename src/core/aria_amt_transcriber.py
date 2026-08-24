@@ -7,7 +7,6 @@ import json
 import logging
 import math
 import os
-import platform
 import subprocess
 import sys
 import tempfile
@@ -26,14 +25,12 @@ from src.utils.audio_utils import load_audio_tensor
 from src.utils.artifact_identity import validate_file_identity
 from src.utils.gpu_utils import (
     ensure_accelerator_runtime_compatibility,
-    ensure_cuda_runtime_compatibility,
     ensure_module_on_device,
-    get_accelerator_type,
     get_device,
-    rewrite_cuda_runtime_error,
+    rewrite_accelerator_runtime_error,
 )
 from src.utils.midi_output import publish_midi_output
-from src.utils.runtime_paths import get_aria_amt_dir, is_frozen_app
+from src.utils.runtime_paths import get_aria_amt_dir
 
 logger = logging.getLogger(__name__)
 
@@ -68,17 +65,14 @@ def _setup_aria_decoder_cache_on_accelerator(
     dtype,
     max_audio_len: int = 1500,
 ) -> None:
-    """Mirror the pinned decoder cache layout without its hard-coded CUDA move."""
+    """Mirror the pinned decoder cache layout with explicit Metal placement."""
 
     import torch
     from amt.inference.model import KVCache
 
     target = torch.device(device)
-    if target.type not in {"xpu", "mps"}:
-        raise ValueError(
-            "Aria-AMT explicit decoder cache requires XPU or MPS, "
-            f"got {target}"
-        )
+    if target.type != "mps":
+        raise ValueError(f"Aria-AMT explicit decoder cache requires MPS, got {target}")
     decoder.causal_mask = torch.tril(torch.ones(max_seq_len, max_seq_len, dtype=torch.bool)).to(
         target
     )
@@ -99,27 +93,6 @@ def _setup_aria_decoder_cache_on_accelerator(
         ).to(target)
 
 
-def _setup_aria_decoder_cache_on_xpu(
-    decoder,
-    *,
-    device: str,
-    batch_size: int,
-    max_seq_len: int,
-    dtype,
-    max_audio_len: int = 1500,
-) -> None:
-    """Backward-compatible XPU entry point for the generic cache setup."""
-
-    _setup_aria_decoder_cache_on_accelerator(
-        decoder,
-        device=device,
-        batch_size=batch_size,
-        max_seq_len=max_seq_len,
-        dtype=dtype,
-        max_audio_len=max_audio_len,
-    )
-
-
 def _recalculate_aria_token_ids_on_device(
     logits,
     token_ids,
@@ -130,7 +103,7 @@ def _recalculate_aria_token_ids_on_device(
     """Mirror the pinned Aria-AMT token refinement on the logits device.
 
     The fixed upstream TorchScript helper constructs its static mask on the
-    literal CUDA backend.  Supplying the mask explicitly preserves the exact
+    implicit upstream backend. Supplying the mask explicitly preserves the exact
     pinned math while keeping every tensor on the already validated device.
     """
 
@@ -189,21 +162,18 @@ def _process_aria_segments_on_device(
     transcribe_module,
     device: str,
 ):
-    """Pinned Aria-AMT segment decoder with explicit non-CUDA placement.
+    """Pinned Aria-AMT segment decoder with explicit Metal placement.
 
-    Aria-AMT's fixed upstream revision hard-codes ``Tensor.cuda()`` inside
-    ``process_segments``.  The algorithm below mirrors that function and calls
-    the same upstream decoding helpers, while every constructed tensor is
-    placed on the one validated non-CUDA accelerator device.
+    The fixed upstream revision assumes one device inside ``process_segments``.
+    The algorithm below mirrors that function and calls the same upstream decoding
+    helpers while placing every constructed tensor on the validated Metal device.
     """
 
     import torch
 
     target = torch.device(device)
-    if target.type not in {"xpu", "mps"}:
-        raise ValueError(
-            "explicit Aria segment device must be XPU or MPS, " f"got {target}"
-        )
+    if target.type != "mps":
+        raise ValueError(f"explicit Aria segment device must be MPS, got {target}")
 
     with torch.inference_mode():
         token_column_indices = torch.arange(
@@ -267,7 +237,7 @@ def _process_aria_segments_on_device(
                         xa_input_pos=torch.tensor([], device=target, dtype=torch.int),
                     )
             if bool(torch.isnan(logits).any().item()):
-                raise RuntimeError("Aria-AMT XPU inference produced NaN logits")
+                raise RuntimeError("Aria-AMT MPS inference produced NaN logits")
 
             logits[:, 389] *= 1.05
             next_token_ids = torch.argmax(logits, dim=-1)
@@ -370,25 +340,9 @@ class AriaAmtTranscriber:
         self._translator = Translator(language)
 
     def _resolve_runtime_device(self) -> str:
-        # Preserve the historical direct-construction contract used by callers
-        # that do not provide Config: Aria-AMT was CUDA-only and selected cuda:0.
-        # The application pipeline always provides Config and therefore uses
-        # the shared CUDA/MPS/XPU device resolver.
-        device = (
-            get_device(self.config.use_gpu, self.config.gpu_device)
-            if self._config_explicit
-            else "cuda:0"
-        )
-        if not (device.startswith(("cuda", "xpu")) or device == "mps"):
-            raise RuntimeError(
-                "Aria-AMT 需要 CUDA、Apple Metal (MPS) 或 Intel XPU 加速器；"
-                f"当前显式设备为 {device}，不会静默切换运行时"
-            )
-        if device.startswith("cuda"):
-            ensure_cuda_runtime_compatibility(device)
-        else:
-            ensure_accelerator_runtime_compatibility(device)
-        return device
+        device = get_device(self.config.use_gpu, self.config.gpu_device)
+        ensure_accelerator_runtime_compatibility(device)
+        return "mps"
 
     def _pt(self, key: str, **kwargs) -> str:
         return self._translator.t(key, **kwargs)
@@ -477,7 +431,7 @@ class AriaAmtTranscriber:
         return model, tokenizer
 
     @staticmethod
-    def _iter_windows_wav_segments(
+    def _iter_wav_segments(
         input_path: Path,
         sample_rate: int,
         chunk_len_seconds: int,
@@ -524,13 +478,13 @@ class AriaAmtTranscriber:
         if len(buffer) > 0:
             yield torch_functional.pad(buffer, (0, chunk_samples - len(buffer)))
 
-    def _run_transcription_windows_single_file(
+    def _run_transcription_streamed_single_file(
         self,
         input_path: Path,
         temp_dir: Path,
         progress_callback: Optional[Callable[[float, str], None]] = None,
     ) -> None:
-        device = "cuda:0"
+        device = "mps"
         try:
             device = self._resolve_runtime_device()
             import torch
@@ -541,48 +495,32 @@ class AriaAmtTranscriber:
 
             model, tokenizer = self._load_aria_model()
             cache_dtype = torch.float
-            if device.startswith("cuda"):
-                checker = getattr(torch.cuda, "is_bf16_supported", None)
-                if callable(checker) and checker():
-                    cache_dtype = torch.bfloat16
-            if device.startswith("cuda"):
-                model.decoder.setup_cache(
-                    batch_size=1,
-                    max_seq_len=transcribe_module.MAX_BLOCK_LEN,
-                    dtype=cache_dtype,
-                )
-                model.cuda()
-            else:
-                model.to(device)
-                _setup_aria_decoder_cache_on_accelerator(
-                    model.decoder,
-                    device=device,
-                    batch_size=1,
-                    max_seq_len=transcribe_module.MAX_BLOCK_LEN,
-                    dtype=cache_dtype,
-                )
+            model.to(device)
+            _setup_aria_decoder_cache_on_accelerator(
+                model.decoder,
+                device=device,
+                batch_size=1,
+                max_seq_len=transcribe_module.MAX_BLOCK_LEN,
+                dtype=cache_dtype,
+            )
             model.eval()
-            audio_transform = AudioTransform()
-            if device.startswith("cuda"):
-                audio_transform = audio_transform.cuda()
-            else:
-                audio_transform = audio_transform.to(device)
-                ensure_module_on_device(model, device, "Aria-AMT model")
-                ensure_module_on_device(audio_transform, device, "Aria-AMT audio transform")
+            audio_transform = AudioTransform().to(device)
+            ensure_module_on_device(model, device, "Aria-AMT model")
+            ensure_module_on_device(audio_transform, device, "Aria-AMT audio transform")
             audio_config = load_config()["audio"]
             event_callback = getattr(self, "_event_callback", None)
             duration_seconds = 0.0
-            total_windows = 0
+            total_segments = 0
             if event_callback is not None:
                 audio_info = torchaudio.info(str(input_path))
                 duration_seconds = audio_info.num_frames / float(audio_info.sample_rate)
                 chunk_seconds = float(audio_config["chunk_len"])
                 stride_seconds = chunk_seconds / float(transcribe_module.STRIDE_FACTOR)
                 if duration_seconds <= chunk_seconds:
-                    total_windows = 1
+                    total_segments = 1
                 else:
                     stride_count = math.ceil(duration_seconds / stride_seconds)
-                    total_windows = max(
+                    total_segments = max(
                         1,
                         stride_count - int(transcribe_module.STRIDE_FACTOR) + 2,
                     )
@@ -590,7 +528,7 @@ class AriaAmtTranscriber:
             sequence = [tokenizer.bos_tok]
             concat_sequence = [tokenizer.bos_tok]
             for index, audio_segment in enumerate(
-                self._iter_windows_wav_segments(
+                self._iter_wav_segments(
                     input_path=input_path,
                     sample_rate=audio_config["sample_rate"],
                     chunk_len_seconds=audio_config["chunk_len"],
@@ -608,7 +546,7 @@ class AriaAmtTranscriber:
                 init_index = len(sequence)
                 silent_intervals = transcribe_module._get_silent_intervals(audio_segment)
                 segment_tasks = [((audio_segment, sequence), 0)]
-                if device.startswith("xpu"):
+                if device == "mps":
                     (sequence,) = _process_aria_segments_on_device(
                         tasks=segment_tasks,
                         model=model,
@@ -648,7 +586,7 @@ class AriaAmtTranscriber:
 
                 if event_callback is not None:
                     completed = index + 1
-                    is_final = completed >= total_windows
+                    is_final = completed >= total_segments
                     frontier = (
                         duration_seconds
                         if is_final
@@ -686,7 +624,7 @@ class AriaAmtTranscriber:
                         snapshot_event(
                             backend="Aria-AMT",
                             completed=completed,
-                            total=total_windows,
+                            total=total_segments,
                             frontier_seconds=frontier,
                             duration_seconds=duration_seconds,
                             notes=preview_notes,
@@ -704,22 +642,7 @@ class AriaAmtTranscriber:
         except InterruptedError:
             raise
         except Exception as exc:
-            friendly_message = rewrite_cuda_runtime_error(exc, device)
-            raise RuntimeError(f"Aria-AMT 转写失败:\n{friendly_message}") from exc
-
-    def _run_transcription_in_process(self, input_path: Path, temp_dir: Path) -> None:
-        try:
-            run_module = importlib.import_module("amt.run")
-            run_module.transcribe(
-                model_name=ARIA_AMT_MODEL_CONFIG_NAME,
-                checkpoint_path=str(self.checkpoint_path),
-                load_path=str(input_path),
-                load_dir=None,
-                save_dir=str(temp_dir),
-                batch_size=1,
-            )
-        except Exception as exc:
-            friendly_message = rewrite_cuda_runtime_error(exc, "cuda:0")
+            friendly_message = rewrite_accelerator_runtime_error(exc, device)
             raise RuntimeError(f"Aria-AMT 转写失败:\n{friendly_message}") from exc
 
     def _run_transcription_subprocess(self, input_path: Path, temp_dir: Path) -> None:
@@ -764,10 +687,8 @@ class AriaAmtTranscriber:
 
         if process.returncode != 0:
             error = RuntimeError("Aria-AMT 转写失败:\n" f"{stdout}\n{stderr}")
-            friendly_message = rewrite_cuda_runtime_error(error, "cuda:0")
-            if friendly_message != str(error):
-                raise RuntimeError(f"Aria-AMT 转写失败:\n{friendly_message}") from error
-            raise error
+            friendly_message = rewrite_accelerator_runtime_error(error, "mps")
+            raise RuntimeError(f"Aria-AMT 转写失败:\n{friendly_message}") from error
 
     def _communicate_subprocess(self, process) -> tuple[str, str]:
         """Drain/reap the subprocess; enforce the cancellation deadline off the GUI thread."""
@@ -827,14 +748,8 @@ class AriaAmtTranscriber:
             if progress_callback:
                 progress_callback(0.05, self._pt("progress.loading_aria_amt"))
 
-            if (
-                platform.system() == "Windows"
-                or get_accelerator_type() == "xpu"
-                or getattr(self, "_event_callback", None) is not None
-            ):
-                self._run_transcription_windows_single_file(input_path, temp_dir, progress_callback)
-            elif is_frozen_app():
-                self._run_transcription_in_process(input_path, temp_dir)
+            if getattr(self, "_event_callback", None) is not None:
+                self._run_transcription_streamed_single_file(input_path, temp_dir, progress_callback)
             else:
                 self._run_transcription_subprocess(input_path, temp_dir)
 

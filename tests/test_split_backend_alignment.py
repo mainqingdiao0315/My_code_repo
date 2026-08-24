@@ -1,3 +1,4 @@
+from contextlib import nullcontext
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,14 @@ def test_six_stem_pipeline_stops_after_verified_wavs(
     tmp_path,
     save_separated_tracks,
 ):
+    monkeypatch.setattr(
+        "src.utils.gpu_utils.ensure_mps_runtime_compatibility",
+        lambda _device: None,
+    )
+    monkeypatch.setattr(
+        "src.core.pipeline.acquire_accelerator_lock",
+        lambda *_args, **_kwargs: nullcontext(),
+    )
     audio_path = tmp_path / "original_mix.wav"
     audio_path.write_bytes(b"real input")
     output_dir = tmp_path / "output"
@@ -58,7 +67,6 @@ def test_six_stem_pipeline_stops_after_verified_wavs(
     pipeline = MusicToMidiPipeline(config)
     for transcriber in (
         pipeline.yourmt3_transcriber,
-        pipeline.miros_transcriber,
         pipeline.muscriptor_transcriber,
     ):
         monkeypatch.setattr(

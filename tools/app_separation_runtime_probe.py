@@ -39,7 +39,6 @@ CASES = {
         "mode": "smart",
         "yourmt3_model": "yptf_moe_multi_ps",
     },
-    "miros": {"name": "miros", "mode": "smart", "backend": "miros"},
     "ml": {
         "name": "muscriptor-large",
         "mode": "smart",

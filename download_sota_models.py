@@ -4,7 +4,6 @@ from download_accompaniment_model import download_accompaniment_model
 from download_aria_amt_model import download_aria_model
 from download_beat_this_model import download_beat_this_model
 from download_bytedance_piano_model import download_bytedance_piano_model
-from download_miros_model import prepare_miros_model
 from download_multistem_model import download_multistem_model
 from download_muscriptor_model import download_muscriptor_model
 from download_transkun_v2_aug_model import download_transkun_v2_aug_model
@@ -21,7 +20,7 @@ from src.core.transkun_transcriber import (
     TranskunTranscriber,
 )
 from src.models.data_models import MuscriptorModel
-from src.utils.fluidsynth_runtime import download_fluidsynth_windows
+from src.utils.fluidsynth_runtime import get_fluidsynth_executable
 from src.utils.muscriptor_downloader import (
     preflight_muscriptor_download_access,
 )
@@ -123,11 +122,6 @@ def download_sota_models() -> dict[str, object]:
     yourmt3_models = download_official_yourmt3_models()
 
     print("")
-    print("Preparing pinned MIROS source plus finetuned and pretrained weights...")
-    miros_repo = prepare_miros_model()
-    print(f"ready: {miros_repo}")
-
-    print("")
     print("Preparing BS-RoFormer SW Fixed six-stem separation assets...")
     six_stem_model, six_stem_config = download_multistem_model()
     print(f"ready: {six_stem_model}")
@@ -173,7 +167,7 @@ def download_sota_models() -> dict[str, object]:
     print(f"ready: {muscriptor_soundfont}")
 
     print("\nVerifying the real FluidSynth playback runtime...")
-    fluidsynth_executable = download_fluidsynth_windows()
+    fluidsynth_executable = get_fluidsynth_executable()
     print(f"ready: {fluidsynth_executable}")
 
     return {
@@ -182,9 +176,6 @@ def download_sota_models() -> dict[str, object]:
             "checkpoint": beat_this_checkpoint,
         },
         "yourmt3": yourmt3_models,
-        "miros": {
-            "repo_dir": miros_repo,
-        },
         "six_stem": {
             "model": six_stem_model,
             "config": six_stem_config,

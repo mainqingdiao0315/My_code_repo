@@ -218,7 +218,6 @@ def _capabilities(
 
     backend_availability = {
         MultiInstrumentModel.YOURMT3.value: grouped_availability(YOURMT3_PROFILE_IDS),
-        MultiInstrumentModel.MIROS.value: grouped_availability(("miros",)),
         MultiInstrumentModel.MUSCRIPTOR.value: grouped_availability(MUSCRIPTOR_PROFILE_IDS),
     }
     mode_ids = [
@@ -230,15 +229,14 @@ def _capabilities(
         (ProcessingMode.PIANO_ARIA_AMT.value, "direct"),
         (ProcessingMode.PIANO_BYTEDANCE_PEDAL.value, "direct"),
     ]
-    # Labels come from the same shared i18n catalog the desktop, Space and
-    # Colab read, so every platform presents identical wording.
+    # Labels come from the same shared i18n catalog as the desktop UI.
     translator_zh = Translator("zh_CN")
     translator_en = Translator("en_US")
     modes = []
     for mode_id, kind in mode_ids:
         if mode_id == ProcessingMode.SMART.value:
             availability = grouped_availability(
-                (*YOURMT3_PROFILE_IDS, "miros", *MUSCRIPTOR_PROFILE_IDS)
+                (*YOURMT3_PROFILE_IDS, *MUSCRIPTOR_PROFILE_IDS)
             )
         else:
             status_item = profile_statuses[mode_id]
@@ -256,7 +254,6 @@ def _capabilities(
             }
         )
     manual_labels = {
-        "miros": "MIROS",
         "muscriptor": "MuScriptor Large",
         "muscriptor:medium": "MuScriptor Medium",
         "muscriptor:small": "MuScriptor Small",
@@ -284,23 +281,13 @@ def _capabilities(
             get_gpu_info,
         )
 
-        cuda_available = bool(torch.cuda.is_available())
-        devices = [torch.cuda.get_device_name(index) for index in range(torch.cuda.device_count())]
-        xpu = getattr(torch, "xpu", None)
-        xpu_available = bool(xpu is not None and xpu.is_available())
         torch_version = str(torch.__version__)
         detected = get_accelerator_type()
-        requested = os.environ.get("MUSIC_TO_MIDI_ACCELERATOR", "").strip().lower()
-        accelerator = requested or detected
-        if accelerator not in {"cuda", "mps", "xpu"}:
+        accelerator = detected
+        if accelerator != "mps":
             raise RuntimeError(
-                "完整工作流需要 CUDA、Apple Metal (MPS) 或 Intel XPU，"
+                "完整工作流需要 Apple Metal (MPS)，"
                 f"当前检测结果为 {detected!r}"
-            )
-        if requested and requested != detected:
-            raise RuntimeError(
-                "MUSIC_TO_MIDI_ACCELERATOR 与当前 PyTorch 运行时不一致: "
-                f"requested={requested}, detected={detected}"
             )
         accelerator_device = get_device(prefer_gpu=True, gpu_index=0)
         ensure_accelerator_runtime_compatibility(accelerator_device)
@@ -309,9 +296,6 @@ def _capabilities(
     except Exception as exc:
         runtime_error = str(exc)
         if "torch_version" not in locals():
-            cuda_available = False
-            xpu_available = False
-            devices = []
             torch_version = f"unavailable: {exc}"
     return {
         "api_version": API_VERSION,
@@ -394,9 +378,7 @@ def _capabilities(
         },
         "runtime": {
             "torch": torch_version,
-            "cuda_available": cuda_available,
-            "cuda_devices": devices,
-            "xpu_available": xpu_available,
+            "mps_available": accelerator_ready,
             "accelerator": accelerator,
             "accelerator_device": accelerator_device,
             "accelerator_devices": accelerator_devices,
@@ -501,7 +483,7 @@ def create_app(
             raise HTTPException(
                 status_code=422,
                 detail=(
-                    "public container exposes one selected NVIDIA device as gpu_device=0; "
+                    "Apple Metal runtime exposes a single logical device as gpu_device=0; "
                     f"received gpu_device={parsed.gpu_device}"
                 ),
             )

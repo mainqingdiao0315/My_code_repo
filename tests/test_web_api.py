@@ -180,7 +180,7 @@ def test_capabilities_publish_all_current_modes_and_manual_routes(tmp_path):
                 "piano_aria_amt",
                 "piano_bytedance_pedal",
             }
-            assert len(payload["manual_midi_routes"]) == 13
+            assert len(payload["manual_midi_routes"]) == 12
             assert [item["id"] for item in payload["tempo_modes"]] == [
                 "adaptive",
                 "fixed_auto",
@@ -196,7 +196,7 @@ def test_capabilities_publish_all_current_modes_and_manual_routes(tmp_path):
             assert payload["runtime"]["gpu_queue_concurrency"] == 1
 
             # Labels must come from the same shared catalog the desktop,
-            # Space and Colab present, in both languages.
+            # Local GUI and Web/API routes are present in both languages.
             from src.i18n.translator import Translator
             from src.utils.yourmt3_downloader import YOURMT3_MODELS
 
@@ -249,12 +249,12 @@ def test_processing_result_reports_specialized_route_and_metrics_from_final_midi
     )
     smart = InferenceEngine._processing_payload(
         result,
-        Config(processing_mode="smart", transcription_backend="miros"),
+        Config(processing_mode="smart", transcription_backend="yourmt3"),
         midi_path,
     )
 
     assert specialized["transcription_backend"] == "piano_transkun"
-    assert smart["transcription_backend"] == "miros"
+    assert smart["transcription_backend"] == "yourmt3"
     assert smart["total_notes"] == 1
     assert smart["track_count"] == 2
     assert smart["quality_warnings"] == ["note_count_corrected_from_file"]
@@ -268,7 +268,7 @@ def test_processing_result_exposes_valid_empty_midi_as_quality_warning(tmp_path)
 
     payload = InferenceEngine._processing_payload(
         ProcessingResult(midi_path=str(midi_path), total_notes=0),
-        Config(processing_mode="smart", transcription_backend="miros"),
+        Config(processing_mode="smart", transcription_backend="yourmt3"),
         midi_path,
     )
 
@@ -364,7 +364,7 @@ def test_separation_track_requires_explicit_manual_midi_child_job(tmp_path):
 
 def test_web_request_schemas_default_to_explicitly_disabled_quantization():
     primary = InferenceOptions()
-    manual = ManualMidiOptions(route="miros")
+    manual = ManualMidiOptions(route="muscriptor")
 
     assert primary.quantize_notes is False
     assert primary.quantize_grid == "1/32"
@@ -372,7 +372,7 @@ def test_web_request_schemas_default_to_explicitly_disabled_quantization():
     assert manual.quantize_grid == "1/32"
     for model, kwargs in (
         (InferenceOptions, {"quantize_grid": "1/128"}),
-        (ManualMidiOptions, {"route": "miros", "quantize_grid": "1/128"}),
+        (ManualMidiOptions, {"route": "muscriptor", "quantize_grid": "1/128"}),
     ):
         with pytest.raises(ValueError, match="quantize_grid"):
             model(**kwargs)
@@ -429,7 +429,7 @@ def test_http_engine_disables_legacy_quantizer_to_prevent_double_quantization():
     primary = InferenceEngine._primary_config(inference_options())
     manual = InferenceEngine._manual_config(
         {
-            "route": "miros",
+            "route": "muscriptor",
             "muscriptor_instruments": [],
             "muscriptor_processing_chain": "official",
             "tempo_mode": "fixed_auto",
@@ -846,11 +846,7 @@ def test_static_client_api_discovery_and_source_docs_use_unified_launcher():
     assert 'new URLSearchParams(window.location.search).get("api")' in source
     assert "normalizeApiBase" in source
     assert 'fetch("runtime-config.json"' in source
-    assert not (root / "run_web.ps1").exists()
-    assert not (root / "run_web.bat").exists()
-    assert r".\venv\Scripts\python.exe -m src.web" in source_guide
-    assert "自动识别主要局域网 IPv4" in source_guide
-    assert "--host 192.168.1.50" in source_guide
+    assert "./run_macos.sh --web" in source_guide
 
 
 def test_static_client_draws_real_decoded_pcm_waveforms():

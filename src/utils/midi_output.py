@@ -20,8 +20,8 @@ def unique_midi_temp_path(final_path: str | Path, purpose: str) -> Path:
         raise ValueError("MIDI temporary-output purpose must not be empty")
     # Do not embed final.stem. Several stages deliberately publish through an
     # already-temporary MIDI path; repeating that stem makes the basename grow
-    # at every stage and can exceed Win32 MAX_PATH in an otherwise valid job
-    # directory. UUID uniqueness does not depend on the destination name.
+    # at every stage and can exceed filesystem path limits. UUID uniqueness
+    # does not depend on the destination name.
     bounded_purpose = safe_purpose[:32]
     return final.parent / f".mtm-{bounded_purpose}-{uuid.uuid4().hex}.tmp.mid"
 

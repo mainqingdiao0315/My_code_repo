@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import ipaddress
 import json
-import sys
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from src.utils.runtime_paths import get_executable_dir, get_project_root
+from src.utils.runtime_paths import get_project_root
 
 _CONFIG_KEYS = {
     "host",
@@ -60,8 +59,6 @@ def normalize_backend_url(value: str) -> str:
 
 
 def default_frontend_config_path() -> Path:
-    if getattr(sys, "frozen", False):
-        return get_executable_dir() / "MusicToMidiFrontend.json"
     return get_project_root() / "config" / "web-frontend.json"
 
 

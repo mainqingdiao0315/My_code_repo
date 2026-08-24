@@ -21,7 +21,6 @@ MuScriptor Large / Medium / Small 是开放权重的完整混音多乐器 AMT �
 | Hub 时间 | [Hugging Face API](https://huggingface.co/api/models/MuScriptor/muscriptor-large) 记录仓库创建于 2026-06-30、最后更新于 2026-07-10 |
 | 本项目固定代码 | 未修改的官方 `v0.3.0` commit `d73147e75e5b9b0c0a79ebe154587db4fd603e0c`，七个运行时源码文件均经 SHA-256 身份校验。产品在运行时显式选择官方 `TranscriptionModel` 或下游 TelkNet Issue #74 子类；模型原生音符秒数不做 onset 相位平移，Beat This `final0` 只负责独立的速度/拍号元数据与卷帘拍线 |
 | 本项目固定权重 | revision `8809fdfbed2affa7ade94a7059e746e3880720e7`，`model.safetensors` 5,465,642,136 bytes |
-| Intel XPU 加载 | `safetensors==0.8.0` 官方 `pread`；先打开惰性文件句柄，再建立约 5.50 GiB 统一内存模型，随后按偏移逐张量复制；不回退 mmap、不改精度、不靠扩大页面文件或重试 |
 
 这解释了“模型页面似乎更早、代码和正式资料随后才出现”的现象：Hub 仓库在正式发布前已于 6 月 30 日建立；论文和 Mirelo 文章在 7 月 9 日发布；当前权重 revision 在 7 月 10 日更新；官方源码 `v0.3.0` 在 8 月 5 日发布。Hub 的 `createdAt` / `lastModified` 是仓库元数据时间，不是训练完成时间，也不表示更早已有同一套公开代码、文档和最终 revision。
 
@@ -115,11 +114,10 @@ MuScriptor Large / Medium / Small 是开放权重的完整混音多乐器 AMT �
 |---|---|---|
 | MuScriptor Small / Medium | 官方公开 103M / 307M 权重，与 Large 共用接口；官方代码把 Medium 作为速度/质量折中、Small 作为 CPU 实用选项 | 已作为独立显式选择接入并固定各自 revision；三档不互相静默替代，继续用同一批真实音频分别记录质量、速度、首段延迟和显存。 |
 | Mirelo Studio 改进版 | 官方只确认“更多数据、更准确”，没有公开权重或同协议分数 | 仅列观察项；在公开可下载、许可明确、可复现前不能集成。 |
-| MIROS / MusicFM 路线 | [2025 AMT Challenge 论文](https://arxiv.org/abs/2603.27528)给出 MIROS F1 0.5998、YourMT3-YPTF-MoE-M 0.5938、MT3 0.3932；测试集是 76 个受约束合成短片段 | 已作为独立后端集成，但挑战分数不能与 MuScriptor `D_Test` 或 Slakh 分数横比。 |
 | 更强乐器检测与抗泄漏 | 挑战论文指出密集复音、相似音色、乐器 hallucination/leakage 仍是主要失败模式，并计划扩大 jazz/pop、稀有乐器与乐器检测评测 | 新模型优先看 instrument-aware F1、泄漏率和三乐器以上退化，而不只看单一 note F1。 |
 | 多模态 AMT | 2026 年研究开始联合音频与 MusicXML/图像乐谱 | 这类系统通常要求额外乐谱输入，不是本项目“仅音频转 MIDI”的直接替换；只有公开纯音频推理路径后再评估。 |
 
-可部署后端的证据集合包括：公开且可固定的权重、明确许可、可复现推理代码、真实 MIDI writer、相同输入上的本地 A/B、长音频边界、流式事件契约、显存/速度数据，以及桌面、Space、Colab 三端一致性。只有论文、网页服务或不同协议下的高分时，证据仍不足以支持本地部署。
+可部署后端的证据集合包括：公开且可固定的权重、明确许可、可复现推理代码、真实 MIDI writer、相同输入上的本地 A/B、长音频边界、流式事件契约、显存/速度数据，以及桌面 GUI 与本机 Web/API 的一致性。只有论文、网页服务或不同协议下的高分时，证据仍不足以支持本地部署。
 
 ## 9. 主要来源
 

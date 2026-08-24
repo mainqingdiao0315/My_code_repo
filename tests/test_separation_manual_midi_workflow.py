@@ -15,7 +15,6 @@ from src.core.pipeline import MusicToMidiPipeline
 from src.gui.main_window import MainWindow
 from src.gui.widgets.audio_track_mixer import (
     _YOURMT3_MANUAL_MODELS,
-    MIDI_ROUTE_MIROS,
     MIDI_ROUTE_MUSCRIPTOR,
     MIDI_ROUTE_PIANO_ARIA_AMT,
     MIDI_ROUTE_PIANO_BYTEDANCE_PEDAL,
@@ -169,33 +168,27 @@ _ROUTE_CONFIG_CASES = [
         for model in _YOURMT3_MANUAL_MODELS
     ],
     (
-        MIDI_ROUTE_MIROS,
-        ProcessingMode.SMART.value,
-        MultiInstrumentModel.MIROS.value,
-        None,
-    ),
-    (
         MIDI_ROUTE_PIANO_TRANSKUN,
         ProcessingMode.PIANO_TRANSKUN.value,
-        MultiInstrumentModel.MIROS.value,
+        MultiInstrumentModel.YOURMT3.value,
         None,
     ),
     (
         MIDI_ROUTE_PIANO_TRANSKUN_V2_AUG,
         ProcessingMode.PIANO_TRANSKUN_V2_AUG.value,
-        MultiInstrumentModel.MIROS.value,
+        MultiInstrumentModel.YOURMT3.value,
         None,
     ),
     (
         MIDI_ROUTE_PIANO_ARIA_AMT,
         ProcessingMode.PIANO_ARIA_AMT.value,
-        MultiInstrumentModel.MIROS.value,
+        MultiInstrumentModel.YOURMT3.value,
         None,
     ),
     (
         MIDI_ROUTE_PIANO_BYTEDANCE_PEDAL,
         ProcessingMode.PIANO_BYTEDANCE_PEDAL.value,
-        MultiInstrumentModel.MIROS.value,
+        MultiInstrumentModel.YOURMT3.value,
         None,
     ),
 ]
@@ -213,8 +206,8 @@ def test_main_window_manual_route_builds_isolated_config(
 ):
     base = Config(
         processing_mode=ProcessingMode.VOCAL_SPLIT.value,
-        transcription_backend=MultiInstrumentModel.MIROS.value,
-        multi_instrument_model=MultiInstrumentModel.MIROS.value,
+        transcription_backend=MultiInstrumentModel.YOURMT3.value,
+        multi_instrument_model=MultiInstrumentModel.YOURMT3.value,
         save_separated_tracks=False,
         vocal_split_merge_midi=True,
     )
@@ -340,23 +333,24 @@ def test_main_window_starts_only_clicked_track_in_route_specific_directory(
             window._start_track_midi_conversion(
                 "vocals",
                 str(vocals),
-                MIDI_ROUTE_MIROS,
+                f"{MIDI_ROUTE_YOURMT3_PREFIX}yptf_moe_multi_nops",
             )
 
             assert len(_RecordingWorker.created) == 1
             first = _RecordingWorker.created[0]
-            first_output_dir = tmp_path / "midi" / MIDI_ROUTE_MIROS
+            first_route = f"{MIDI_ROUTE_YOURMT3_PREFIX}yptf_moe_multi_nops"
+            first_output_dir = tmp_path / "midi" / "yourmt3_yptf_moe_multi_nops"
             assert first.started is True
             assert Path(first.audio_path) == vocals.resolve()
             assert Path(first.tempo_audio_path) == original_mix.resolve()
             assert Path(first.output_dir) == first_output_dir.resolve()
             assert Path(first.config.output_dir) == first_output_dir.resolve()
             assert first.config.processing_mode == ProcessingMode.SMART.value
-            assert first.config.transcription_backend == MultiInstrumentModel.MIROS.value
+            assert first.config.transcription_backend == MultiInstrumentModel.YOURMT3.value
             assert mixer.track_state_calls == ["vocals"]
-            assert mixer.running_calls == [("vocals", MIDI_ROUTE_MIROS)]
+            assert mixer.running_calls == [("vocals", first_route)]
             assert window.muscriptor_result_widget is not None
-            assert window.muscriptor_result_widget.backend_label == "MIROS (MusicFM)（多乐器）"
+            assert window.muscriptor_result_widget.backend_label.startswith("YourMT3+")
             assert window.muscriptor_result_widget.muscriptor_groups is False
             assert window.muscriptor_result_widget.source_track_name == "vocals"
             assert mixer.pause_calls == 1

@@ -18,12 +18,12 @@ class _OomOnceModel:
     def inference(self, x, _task_tokens):
         self.calls += 1
         if self.calls == 1:
-            raise RuntimeError("CUDA out of memory")
+            raise RuntimeError("MPS backend out of memory")
         return torch.zeros((x.shape[0], 1, 4), dtype=torch.float32)
 
 
 def test_inference_uses_full_precision_without_autocast(monkeypatch):
-    monkeypatch.setattr(yourmt3_transcriber, "get_device", lambda *_: "cuda:0")
+    monkeypatch.setattr(yourmt3_transcriber, "get_device", lambda *_: "mps")
     transcriber = yourmt3_transcriber.YourMT3Transcriber(Config())
 
     autocast_calls = []
@@ -40,7 +40,6 @@ def test_inference_uses_full_precision_without_autocast(monkeypatch):
         return _DummyAutocast()
 
     monkeypatch.setattr(torch, "autocast", fake_autocast)
-    monkeypatch.setattr(torch.cuda, "is_bf16_supported", lambda: False, raising=False)
     now = {"t": 0.0}
     monkeypatch.setattr(
         time,
@@ -61,7 +60,7 @@ def test_inference_uses_full_precision_without_autocast(monkeypatch):
 
 
 def test_oom_retry_records_final_batch_size_and_reports_progress(monkeypatch):
-    monkeypatch.setattr(yourmt3_transcriber, "get_device", lambda *_: "cuda:0")
+    monkeypatch.setattr(yourmt3_transcriber, "get_device", lambda *_: "mps")
     now = {"t": 0.0}
     monkeypatch.setattr(
         time,

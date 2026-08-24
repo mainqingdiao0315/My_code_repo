@@ -1,4 +1,4 @@
-"""Isolated native-runtime probes used by source and frozen Web backends."""
+"""Isolated native-runtime probes used by desktop and Web source runtimes."""
 
 from __future__ import annotations
 
@@ -11,8 +11,8 @@ MODEL_PROFILE_RUNTIME_PROBE_SWITCH = "--model-profile-runtime-probe"
 def run_model_profile_runtime_probe(profile_id: str) -> int:
     """Import the exact native stack required by one separation profile.
 
-    The caller deliberately runs this function in a fresh process so CUDA,
-    OpenVINO and audio-separator DLL loading cannot contaminate the long-lived
+    The caller deliberately runs this function in a fresh process so MPS,
+    ONNX Runtime and audio-separator native loading cannot contaminate the long-lived
     HTTP process.  Any import, device or provider failure is allowed to escape
     and produce a non-zero subprocess exit code with its original traceback.
     """

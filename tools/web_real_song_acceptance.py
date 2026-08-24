@@ -213,7 +213,6 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             "tempo_mode": "fixed_manual",
             "custom_bpm": 123.4,
         },
-        {"name": "smart-miros", "mode": "smart", "backend": "miros"},
         {
             "name": "smart-muscriptor-large",
             "mode": "smart",

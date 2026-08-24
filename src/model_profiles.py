@@ -1,9 +1,4 @@
-"""Explicit model-profile preparation and readiness for server deployments.
-
-The container image intentionally contains code and runtime dependencies only.
-Model assets are prepared into a persistent volume by an explicit operator
-command; inference requests never download missing assets on behalf of users.
-"""
+"""Explicit model-profile preparation and readiness for the local Mac runtime."""
 
 from __future__ import annotations
 
@@ -21,7 +16,6 @@ from src.model_profile_runtime_probe import MODEL_PROFILE_RUNTIME_PROBE_SWITCH
 
 ENABLED_PROFILES_ENV = "MUSIC_TO_MIDI_ENABLED_PROFILES"
 REQUIRE_ENABLED_PROFILES_ENV = "MUSIC_TO_MIDI_REQUIRE_ENABLED_PROFILES"
-MIROS_DIR_ENV = "MUSIC_TO_MIDI_MIROS_DIR"
 
 YOURMT3_PROFILE_IDS = (
     "yourmt3:ymt3_plus",
@@ -40,7 +34,6 @@ PIANO_PROFILE_IDS = (
 SEPARATION_PROFILE_IDS = ("vocal_split", "six_stem_split")
 DIRECT_MIDI_PROFILE_IDS = (
     *YOURMT3_PROFILE_IDS,
-    "miros",
     *MUSCRIPTOR_PROFILE_IDS,
     *PIANO_PROFILE_IDS,
 )
@@ -165,15 +158,12 @@ def _audio_separator_runtime_unavailable_reason(profile_id: str) -> str | None:
     if profile_id not in SEPARATION_PROFILE_IDS:
         raise ValueError(f"unsupported audio-separator profile: {profile_id}")
 
-    if getattr(sys, "frozen", False):
-        command = [sys.executable, MODEL_PROFILE_RUNTIME_PROBE_SWITCH, profile_id]
-    else:
-        probe = (
-            "import sys\n"
-            "from src.model_profile_runtime_probe import run_model_profile_runtime_probe\n"
-            "raise SystemExit(run_model_profile_runtime_probe(sys.argv[1]))\n"
-        )
-        command = [sys.executable, "-c", probe, profile_id]
+    probe = (
+        "import sys\n"
+        "from src.model_profile_runtime_probe import run_model_profile_runtime_probe\n"
+        "raise SystemExit(run_model_profile_runtime_probe(sys.argv[1]))\n"
+    )
+    command = [sys.executable, "-c", probe, profile_id]
 
     try:
         completed = subprocess.run(
@@ -218,11 +208,6 @@ def _profile_unavailable_reason(
         if YourMT3Transcriber.is_available(model_id):
             return None
         return YourMT3Transcriber.get_unavailable_reason()
-
-    if profile_id == "miros":
-        from src.core.miros_transcriber import MirosTranscriber
-
-        return MirosTranscriber.get_unavailable_reason() or None
 
     if profile_id in MUSCRIPTOR_PROFILE_IDS:
         from src.core.muscriptor_transcriber import MuscriptorTranscriber
@@ -298,9 +283,8 @@ def _inspect_model_profiles_cached(
     required_raw: str | None,
     home: str,
     hf_home: str,
-    miros_dir: str,
 ) -> ModelProfileSnapshot:
-    del enabled_raw, enabled_present, required_raw, home, hf_home, miros_dir
+    del enabled_raw, enabled_present, required_raw, home, hf_home
     selection_mode, required, selected, configuration_error = _selection_from_environment()
     if configuration_error:
         statuses = tuple(
@@ -388,7 +372,6 @@ def inspect_model_profiles(*, refresh: bool = False) -> ModelProfileSnapshot:
         os.environ.get(REQUIRE_ENABLED_PROFILES_ENV),
         os.environ.get("HOME", ""),
         os.environ.get("HF_HOME", ""),
-        os.environ.get(MIROS_DIR_ENV, ""),
     )
 
 
@@ -404,8 +387,6 @@ def primary_profile_id(
         backend = str(transcription_backend).strip().lower()
         if backend == "yourmt3":
             return normalize_profile_id(f"yourmt3:{yourmt3_model}")
-        if backend == "miros":
-            return "miros"
         if backend == "muscriptor":
             size = str(muscriptor_model).strip().lower()
             return normalize_profile_id("muscriptor" if size == "large" else f"muscriptor:{size}")
@@ -435,18 +416,6 @@ def _prepare_one(profile_id: str, printer: Callable[[str], None]) -> None:
         if path is None:
             raise RuntimeError(f"YourMT3+ preparation produced no verified checkpoint: {model_id}")
         printer(f"ready {profile_id}: {path}")
-        return
-    if profile_id == "miros":
-        from download_miros_model import prepare_miros_model
-
-        configured = os.environ.get(MIROS_DIR_ENV, "").strip()
-        target = (
-            Path(configured).expanduser()
-            if configured
-            else Path(__file__).resolve().parents[1] / "external" / "ai4m-miros"
-        )
-        printer(f"preparing {profile_id} in {target.resolve()}")
-        prepare_miros_model(target, printer=printer)
         return
     if profile_id in MUSCRIPTOR_PROFILE_IDS:
         from src.utils.muscriptor_downloader import download_muscriptor_model
@@ -569,7 +538,6 @@ __all__ = [
     "ALL_PROFILE_IDS",
     "DIRECT_MIDI_PROFILE_IDS",
     "ENABLED_PROFILES_ENV",
-    "MIROS_DIR_ENV",
     "ModelProfileSnapshot",
     "ModelProfileStatus",
     "REQUIRE_ENABLED_PROFILES_ENV",

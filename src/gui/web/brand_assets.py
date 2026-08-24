@@ -1,4 +1,4 @@
-"""Shared brand assets for the browser-based frontends (Space and Colab)."""
+"""Shared brand assets for the local browser frontend."""
 
 from __future__ import annotations
 

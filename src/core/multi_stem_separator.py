@@ -20,9 +20,7 @@ from src.i18n.translator import Translator
 from src.utils.audio_separator_compat import (
     execute_audio_separator_job,
     get_separator_cls,
-    patch_separator_package_metadata,
 )
-from src.utils.gpu_utils import clear_gpu_memory
 from src.utils.runtime_paths import get_audio_separator_model_dir
 
 logger = logging.getLogger(__name__)
@@ -68,7 +66,7 @@ class SixStemSeparator:
 
     def _get_separator_cls(self):
         if self.separator_cls is not None:
-            return patch_separator_package_metadata(self.separator_cls)
+            return self.separator_cls
         return get_separator_cls()
 
     def _attach_sw_model_registry(self, separator) -> None:
@@ -232,7 +230,6 @@ class SixStemSeparator:
                     action=lambda active: active.separate(audio_path),
                     logger=logger,
                     progress_callback=progress_callback,
-                    fallback_progress=(0.1, self._pt("progress.cpu_retry")),
                     target_device=self.target_device,
                     prepare_separator=self._prepare_separator,
                     after_load=_after_load,
@@ -247,9 +244,4 @@ class SixStemSeparator:
                 progress_callback(1.0, self._pt("progress.six_stem_separation_complete"))
             return normalized
         finally:
-            # audio-separator 0.44.1 only empties CUDA/MPS caches. Drop its
-            # loaded model before the shared cleanup so the XPU caching
-            # allocator can actually release the completed job's memory.
             active_separator = None
-            if str(self.target_device or "").strip().lower().startswith("xpu"):
-                clear_gpu_memory()

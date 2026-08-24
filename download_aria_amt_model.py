@@ -111,7 +111,7 @@ def main(argv: list[str]) -> int:
         return 0
     except Exception as exc:
         print(f"[错误] Aria-AMT 模型下载失败: {exc}")
-        print("可稍后手动执行：venv\\Scripts\\python.exe download_aria_amt_model.py")
+        print("可稍后手动执行：./.venv-macos/bin/python download_aria_amt_model.py")
         return 1
 
 

@@ -16,10 +16,8 @@ from src.utils.artifact_identity import validate_file_identity
 from src.utils.gpu_utils import (
     clear_gpu_memory,
     ensure_accelerator_runtime_compatibility,
-    ensure_cuda_runtime_compatibility,
-    ensure_module_on_device,
     get_device,
-    rewrite_cuda_runtime_error,
+    rewrite_accelerator_runtime_error,
 )
 from src.utils.midi_output import (
     clip_midi_to_duration,
@@ -48,50 +46,11 @@ BYTEDANCE_PIANO_MIN_CHECKPOINT_BYTES = BYTEDANCE_PIANO_CHECKPOINT_SIZE
 
 
 def _create_bytedance_transcriptor(module, checkpoint_path: Path, device: str):
-    """Construct the pinned upstream runtime without its CUDA-only device branch."""
-
-    if not device.startswith("xpu"):
-        return module.PianoTranscription(
-            device=device,
-            checkpoint_path=str(checkpoint_path),
-        )
-
-    import torch
-    from piano_transcription_inference import config as upstream_config
-    from piano_transcription_inference.models import Note_pedal
-
-    # piano-transcription-inference 0.0.6 treats every non-CUDA device as CPU
-    # and only moves/wraps the model when the device string contains "cuda".
-    # Reproduce its fixed constructor state exactly, but load the model onto the
-    # native XPU without CUDA DataParallel or a misleading CPU inference path.
-    transcriptor = module.PianoTranscription.__new__(module.PianoTranscription)
-    transcriptor.segment_samples = 16000 * 10
-    transcriptor.frames_per_second = upstream_config.frames_per_second
-    transcriptor.classes_num = upstream_config.classes_num
-    transcriptor.onset_threshold = 0.3
-    transcriptor.offset_threshod = 0.3
-    transcriptor.frame_threshold = 0.1
-    transcriptor.pedal_offset_threshold = 0.2
-
-    transcriptor.model = Note_pedal(
-        frames_per_second=transcriptor.frames_per_second,
-        classes_num=transcriptor.classes_num,
+    """Construct the pinned upstream transcription runtime."""
+    return module.PianoTranscription(
+        device=device,
+        checkpoint_path=str(checkpoint_path),
     )
-    checkpoint = torch.load(str(checkpoint_path), map_location="cpu")
-    try:
-        if not isinstance(checkpoint, dict) or "model" not in checkpoint:
-            raise RuntimeError("ByteDance Piano checkpoint 缺少 model state_dict")
-        transcriptor.model.load_state_dict(checkpoint["model"], strict=False)
-    finally:
-        del checkpoint
-    transcriptor.model.to(device)
-    ensure_module_on_device(
-        transcriptor.model,
-        device,
-        "ByteDance Piano model",
-    )
-    logger.info("ByteDance Piano model loaded for native inference on %s", device)
-    return transcriptor
 
 
 def validate_bytedance_piano_checkpoint(path: Path) -> Path:
@@ -154,7 +113,7 @@ class ByteDancePianoTranscriber:
                 )
 
             # The upstream package imports matplotlib.pyplot at module import time.
-            # Use a non-interactive backend so PyInstaller builds do not need a GUI backend.
+            # Use a non-interactive backend because transcription never opens plots.
             os.environ.setdefault("MPLBACKEND", "Agg")
             importlib.import_module("piano_transcription_inference")
             return ""
@@ -183,21 +142,8 @@ class ByteDancePianoTranscriber:
 
     def _resolve_runtime_device(self) -> str:
         preferred = get_device(self.config.use_gpu, self.config.gpu_device)
-        if preferred.startswith("cuda"):
-            ensure_cuda_runtime_compatibility(preferred)
-            return "cuda"
-        if preferred.startswith("xpu"):
-            ensure_accelerator_runtime_compatibility(preferred)
-            return preferred
-        if preferred == "mps":
-            ensure_accelerator_runtime_compatibility(preferred)
-            return preferred
-        if preferred == "cpu":
-            return "cpu"
-        raise RuntimeError(
-            "ByteDance Piano 当前仅支持 CPU、CUDA、Apple Metal (MPS) 或 Intel XPU，"
-            f"检测到不受支持的设备 {preferred}。"
-        )
+        ensure_accelerator_runtime_compatibility(preferred)
+        return "mps"
 
     @staticmethod
     def _format_missing_output_error(input_path: Path, out_path: Path, device: str) -> str:
@@ -381,9 +327,9 @@ class ByteDancePianoTranscriber:
         except InterruptedError:
             raise
         except Exception as exc:
-            friendly_message = rewrite_cuda_runtime_error(
+            friendly_message = rewrite_accelerator_runtime_error(
                 exc,
-                "cuda:0" if device == "cuda" else device,
+                device,
             )
             raise RuntimeError(f"ByteDance Piano 转写失败: {friendly_message}") from exc
         finally:

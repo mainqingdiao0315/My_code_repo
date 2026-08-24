@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import subprocess
 import threading
 from functools import partial
@@ -25,15 +24,14 @@ def find_edge_executable(configured_path: str = "") -> Path:
         if not path.is_file():
             raise FileNotFoundError(f"configured Microsoft Edge executable does not exist: {path}")
         return path
-    candidates = []
-    for variable in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"):
-        root = os.environ.get(variable)
-        if root:
-            candidates.append(Path(root) / "Microsoft" / "Edge" / "Application" / "msedge.exe")
+    candidates = [
+        Path("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"),
+        Path.home() / "Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+    ]
     for candidate in candidates:
         if candidate.is_file():
             return candidate.resolve()
-    searched = ", ".join(str(path) for path in candidates) or "<no Windows program roots>"
+    searched = ", ".join(str(path) for path in candidates)
     raise FileNotFoundError(
         "Microsoft Edge is required for the standalone app window; "
         f"searched: {searched}. Set edge_path explicitly after installing Edge."
@@ -173,35 +171,17 @@ class FrontendServer:
                 try:
                     return int(process.wait(timeout=0.25))
                 except subprocess.TimeoutExpired:
-                    # Returning to the interpreter lets the Windows SIGBREAK
-                    # handler interrupt the Edge wait and run cleanup.
+                    # Returning to the interpreter keeps shutdown responsive.
                     continue
         finally:
             try:
                 if process is not None and process.poll() is None:
-                    if os.name == "nt":
-                        result = subprocess.run(
-                            ["taskkill", "/PID", str(process.pid), "/T", "/F"],
-                            stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT,
-                            text=True,
-                            errors="replace",
-                            check=False,
-                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                        )
-                        if result.returncode != 0 and process.poll() is None:
-                            detail = (result.stdout or "").strip()
-                            raise RuntimeError(
-                                f"无法关闭 Edge 应用进程树（PID {process.pid}）：{detail}"
-                            )
+                    process.terminate()
+                    try:
                         process.wait(timeout=5)
-                    else:
-                        process.terminate()
-                        try:
-                            process.wait(timeout=5)
-                        except subprocess.TimeoutExpired:
-                            process.kill()
-                            process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait(timeout=5)
             finally:
                 self.close()
 

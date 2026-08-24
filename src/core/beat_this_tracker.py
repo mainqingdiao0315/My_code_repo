@@ -45,10 +45,8 @@ from src.utils.gpu_utils import (
     get_device,
 )
 from src.utils.runtime_paths import (
-    get_bundle_roots,
     get_project_root,
     get_runtime_data_dir,
-    is_frozen_app,
 )
 
 logger = logging.getLogger(__name__)
@@ -91,23 +89,9 @@ class CleanBeatGrid:
 
 
 def get_beat_this_checkpoint_path() -> Path:
-    """Resolve exactly one checkpoint path for the current runtime shape.
-
-    A frozen build is self-contained: it must use its bundled artifact and must
-    never substitute a user-cache copy when that artifact is absent. A source
-    checkout first accepts the repository-local ``models/`` artifact, then
-    uses the prepared application-data artifact. Neither path performs a
-    task-time download.
-    """
+    """Resolve the prepared checkpoint without downloading during a task."""
 
     relative = Path("models") / "beat_this" / BEAT_THIS_CHECKPOINT_NAME
-    if is_frozen_app():
-        roots = get_bundle_roots()
-        for root in roots:
-            candidate = root / relative
-            if candidate.is_file():
-                return candidate
-        return roots[-1] / relative
     local_candidate = get_project_root() / relative
     if local_candidate.is_file():
         return local_candidate
@@ -511,42 +495,23 @@ class BeatThisTracker:
             )
         except Exception as exc:
             raise RuntimeError(f"Beat This final0 model loading failed: {exc}") from exc
-        if device.startswith(("cuda", "xpu")) or device == "mps":
-            model = getattr(self._tracker, "model", None)
-            if model is None:
-                raise RuntimeError(
-                    f"Beat This runtime did not expose its model for {device} residency validation"
-                )
-            ensure_module_on_device(model, device, "Beat This model")
+        model = getattr(self._tracker, "model", None)
+        if model is None:
+            raise RuntimeError(
+                f"Beat This runtime did not expose its model for {device} residency validation"
+            )
+        ensure_module_on_device(model, device, "Beat This model")
         self._device = device
         return self._tracker
 
     def track_raw(self, audio_path: str):
-        """Run final0 with a stable FP32 cuDNN path and return raw marks.
-
-        Ampere and newer NVIDIA cards can otherwise use TF32 convolutions even
-        when ``File2Beats(float16=False)`` is requested.  One borderline beat
-        in the published TelkNet corpus then moves to a neighbouring final0
-        frame.  Scope the precision change to this call and restore the prior
-        process setting so the transcription backends keep their own policy.
-        """
+        """Run final0 and return raw beat/downbeat marks."""
 
         source = Path(audio_path)
         if not source.is_file():
             raise FileNotFoundError(f"Beat This input audio does not exist: {source}")
         tracker = self._load_tracker()
-        device = str(self._device or "")
-        if not device.startswith("cuda"):
-            return tracker(str(source))  # type: ignore[operator]
-
-        import torch
-
-        previous_allow_tf32 = bool(torch.backends.cudnn.allow_tf32)
-        torch.backends.cudnn.allow_tf32 = False
-        try:
-            return tracker(str(source))  # type: ignore[operator]
-        finally:
-            torch.backends.cudnn.allow_tf32 = previous_allow_tf32
+        return tracker(str(source))  # type: ignore[operator]
 
     def detect(
         self,

@@ -186,7 +186,6 @@ class MultiInstrumentModel(Enum):
     """多乐器转写模型枚举。"""
 
     YOURMT3 = "yourmt3"
-    MIROS = "miros"
     MUSCRIPTOR = "muscriptor"
 
 
@@ -210,7 +209,6 @@ class TranscriptionBackend(Enum):
 
     ARIA_AMT = "aria_amt"
     YOURMT3 = MultiInstrumentModel.YOURMT3.value
-    MIROS = MultiInstrumentModel.MIROS.value
     MUSCRIPTOR = MultiInstrumentModel.MUSCRIPTOR.value
 
 

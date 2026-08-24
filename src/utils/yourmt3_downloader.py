@@ -9,13 +9,11 @@ import hashlib
 import logging
 import os
 import ssl
-import sys
 import urllib.request
 from pathlib import Path
 from typing import Optional, Callable
 
 from src.utils.runtime_paths import (
-    get_runtime_data_dir,
     get_yourmt3_download_root,
     get_yourmt3_search_roots,
 )
@@ -233,10 +231,7 @@ DEFAULT_MODEL = "yptf_moe_multi_nops"
 def get_model_cache_dir() -> Path:
     """获取模型缓存目录"""
     # 该目录用于保存下载元信息与 huggingface 临时缓存，而非最终 checkpoint 主目录
-    if getattr(sys, "frozen", False):
-        cache_dir = get_runtime_data_dir() / "hf_cache" / "yourmt3"
-    else:
-        cache_dir = Path.home() / ".cache" / "yourmt3"
+    cache_dir = Path.home() / ".cache" / "yourmt3"
     cache_dir.mkdir(parents=True, exist_ok=True)
     return cache_dir
 

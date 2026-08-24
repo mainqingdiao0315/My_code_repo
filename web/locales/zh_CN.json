@@ -89,7 +89,7 @@
   "config.quantize_grid": "量化网格",
   "config.quantize_grid_help": "可选 1/4、1/8、1/16、1/32、1/64；默认 1/32。切换下拉框本身不会执行转换",
   "config.compute": "计算设备",
-  "config.compute_help": "完整工作流要求 NVIDIA CUDA 或 Intel XPU；CPU 不在支持范围内",
+  "config.compute_help": "完整工作流要求 Apple Metal (MPS)；CPU 仅用于必要辅助组件",
   "model.unavailable": "未准备",
   "action.state": "处理状态",
   "action.select_audio": "尚未选择音频",

@@ -214,7 +214,7 @@ class ResponsiveGuiTests(unittest.TestCase):
     def test_status_bar_long_values_stay_inside_narrow_window(self):
         window = self._window("en_US")
         status_text = "Processing - " + "very-long-audio-file-name-" * 5 + ".wav"
-        device_text = "NVIDIA GeForce RTX 5090 Laptop GPU (CUDA)"
+        device_text = "Apple M5 Pro (Metal MPS)"
         try:
             window.showNormal()
             window.resize(320, 360)

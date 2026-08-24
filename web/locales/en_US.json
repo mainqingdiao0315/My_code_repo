@@ -89,7 +89,7 @@
   "config.quantize_grid": "Quantize grid",
   "config.quantize_grid_help": "Choose 1/4, 1/8, 1/16, 1/32, or 1/64; default 1/32. Changing this selector does not start a conversion",
   "config.compute": "Compute device",
-  "config.compute_help": "Full workflows require NVIDIA CUDA or Intel XPU; CPU is outside the supported runtime",
+  "config.compute_help": "Full workflows require Apple Metal (MPS); CPU is limited to required helper components",
   "model.unavailable": "Unavailable",
   "action.state": "PROCESSING STATUS",
   "action.select_audio": "No audio selected",

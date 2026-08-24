@@ -10,23 +10,8 @@ from src.models.data_models import MuscriptorProcessingChain
 logger = logging.getLogger(__name__)
 
 
-def _safetensors_open_kwargs(target_device) -> dict[str, str]:
-    """Select the non-mmap reader required by native XPU on Windows.
-
-    Repeated reads of the 5.1 GiB MuScriptor Large checkpoint exposed an
-    intermittent native access violation while safetensors' mmap backend was
-    materializing a CPU tensor. Safetensors 0.8.0 provides the official
-    ``pread`` backend for platforms where mapping the complete file is unsafe.
-    It keeps the existing one-tensor-at-a-time memory bound without retaining
-    a mapped PyTorch storage.
-    """
-
-    if getattr(target_device, "type", None) == "xpu":
-        print(
-            f"Loading MuScriptor checkpoint with safetensors backend=pread on {target_device}",
-            flush=True,
-        )
-        return {"backend": "pread"}
+def _safetensors_open_kwargs(_target_device) -> dict[str, str]:
+    """Return the default safetensors reader options."""
     return {}
 
 
@@ -403,19 +388,13 @@ def _copy_safetensors_source_in_place(model, source, target_device, reader_backe
 
     with torch.no_grad():
         for source_key, target_key in key_map.items():
-            # Keep only one small owned CPU tensor alive and synchronize
-            # before releasing its storage; the largest pinned tensor is
-            # ~38 MiB. XPU uses safetensors' pread backend above, so this
-            # tensor never aliases the complete checkpoint mapping.
+            # Keep only one small owned CPU tensor alive before releasing its
+            # storage; the largest pinned tensor is ~38 MiB.
             mapped_tensor = source.get_tensor(source_key)
             tensor = mapped_tensor.clone()
             del mapped_tensor
             target = destination[target_key]
             target.copy_(tensor, non_blocking=False)
-            if target.is_cuda:
-                torch.cuda.synchronize(target.device)
-            elif target.device.type == "xpu":
-                torch.xpu.synchronize(target.device.index)
             del tensor
 
     return len(source_keys)
@@ -459,21 +438,9 @@ def load_muscriptor_model_memory_bounded(
     checkpoint = Path(weights_path).resolve()
     target_device = torch.device(device)
     config = upstream._resolve_config(checkpoint, checkpoint)
-    if target_device.type == "xpu":
-        source_context, reader_backend = _open_safetensors_source(checkpoint, target_device)
-        with source_context as source:
-            model = upstream._build_model(target_device, config)
-            model.eval()
-            tensor_count = _copy_safetensors_source_in_place(
-                model,
-                source,
-                target_device,
-                reader_backend,
-            )
-    else:
-        model = upstream._build_model(target_device, config)
-        model.eval()
-        tensor_count = _load_safetensors_state_in_place(model, checkpoint, target_device)
+    model = upstream._build_model(target_device, config)
+    model.eval()
+    tensor_count = _load_safetensors_state_in_place(model, checkpoint, target_device)
     model.to(target_device)
     wrong_devices = _unexpected_state_device_keys(model, target_device)
     if wrong_devices:

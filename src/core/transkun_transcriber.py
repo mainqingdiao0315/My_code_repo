@@ -19,10 +19,9 @@ from src.utils.artifact_identity import validate_file_identity
 from src.utils.gpu_utils import (
     clear_gpu_memory,
     ensure_accelerator_runtime_compatibility,
-    ensure_cuda_runtime_compatibility,
     ensure_module_on_device,
     get_device,
-    rewrite_cuda_runtime_error,
+    rewrite_accelerator_runtime_error,
 )
 from src.utils.midi_output import (
     publish_midi_output,
@@ -67,7 +66,7 @@ def _transkun_worker(
         ensure_accelerator_runtime_compatibility(device)
         checkpoint = torch.load(
             str(weight_path),
-            map_location="cpu" if device.startswith("xpu") else device,
+            map_location=device,
         )
         model = transkun_cls(conf=conf).to(device)
 
@@ -309,21 +308,8 @@ class TranskunTranscriber:
 
     def _resolve_runtime_device(self) -> str:
         preferred = get_device(self.config.use_gpu, self.config.gpu_device)
-        if preferred.startswith("cuda"):
-            ensure_cuda_runtime_compatibility(preferred)
-            return preferred
-        if preferred.startswith("xpu"):
-            ensure_accelerator_runtime_compatibility(preferred)
-            return preferred
-        if preferred == "mps":
-            ensure_accelerator_runtime_compatibility(preferred)
-            return preferred
-        if preferred != "cpu":
-            raise RuntimeError(
-                "TransKun 当前仅支持 CPU、CUDA、Apple Metal (MPS) 或 Intel XPU，"
-                f"检测到不受支持的设备 {preferred}。"
-            )
-        return "cpu"
+        ensure_accelerator_runtime_compatibility(preferred)
+        return "mps"
 
     def transcribe(
         self,
@@ -425,7 +411,7 @@ class TranskunTranscriber:
         except InterruptedError:
             raise
         except Exception as exc:
-            friendly_message = rewrite_cuda_runtime_error(exc, device)
+            friendly_message = rewrite_accelerator_runtime_error(exc, device)
             raise RuntimeError(f"TransKun 转写失败: {friendly_message}") from exc
         finally:
             cleanup_process = self._process or process

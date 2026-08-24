@@ -2,7 +2,7 @@
 
 The desktop Qt mixer (:mod:`src.gui.widgets.audio_track_mixer`) is the
 reference contract. This module mirrors its controls and semantics for the
-Hugging Face Space and the Colab notebook so every platform exposes the same
+the local browser frontend so desktop and Web expose the same
 multi-track timeline after a separation:
 
 - shared transport (play all / pause all / replay from start) and playhead

@@ -298,9 +298,7 @@ function renderConnectionState() {
   if (online) {
     const runtime = state.capabilities.runtime;
     const accelerator = String(runtime.accelerator || "").toLowerCase();
-    const acceleratorLabel = accelerator === "xpu"
-      ? "Intel XPU"
-      : accelerator === "cuda" ? "CUDA" : accelerator.toUpperCase();
+    const acceleratorLabel = accelerator === "mps" ? "Apple Metal (MPS)" : accelerator.toUpperCase();
     const deviceRecords = Array.isArray(runtime.accelerator_devices) ? runtime.accelerator_devices : [];
     const firstRecord = deviceRecords[0];
     const deviceName = typeof firstRecord === "string" ? firstRecord : firstRecord?.name;
@@ -539,7 +537,7 @@ function selectAvailableOption(select, preferredValues = []) {
 function populateControls() {
   const caps = state.capabilities;
   if (!caps) return;
-  const backendLabels = { yourmt3: "YourMT3+", miros: "MIROS MusicFM", muscriptor: "MuScriptor" };
+  const backendLabels = { yourmt3: "YourMT3+", muscriptor: "MuScriptor" };
   const backend = $("#backendSelect"); const selectedBackend = backend.value; backend.innerHTML = "";
   caps.backends.forEach((value) => option(backend, value, backendLabels[value] || value, caps.backend_availability?.[value] || {}));
   selectAvailableOption(backend, [selectedBackend, "yourmt3"]);

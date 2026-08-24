@@ -36,19 +36,14 @@ from src.utils.midi_output import (
 from src.utils.gpu_utils import (
     get_device,
     get_optimal_batch_size,
-    _fix_torch_dll_path,
     get_optimal_thread_count,
     ensure_accelerator_runtime_compatibility,
     ensure_module_on_device,
-    get_torch_dll_troubleshooting,
-    rewrite_cuda_runtime_error,
+    rewrite_accelerator_runtime_error,
 )
 from src.utils.runtime_paths import get_resource_path, get_yourmt3_source_dir
 from src.utils.audio_utils import load_audio_tensor
 from src.core.transcription_stream import model_notes_payload, snapshot_event
-
-# 在任何 import torch 之前修复 Windows 特殊路径 DLL 加载问题
-_fix_torch_dll_path()
 
 logger = logging.getLogger(__name__)
 
@@ -139,7 +134,7 @@ def _get_yourmt3_amt_src_path() -> Optional[str]:
 
 
 def _clear_yourmt3_import_state() -> None:
-    """Drop cached top-level YourMT3 modules before a fresh import in frozen apps."""
+    """Drop cached top-level YourMT3 modules before a fresh isolated import."""
     module_names = [
         name
         for name in sys.modules
@@ -161,27 +156,11 @@ def _import_torch():
 
         return torch
     except OSError as e:
-        import re
-
-        err_str = str(e)
-        path_match = re.search(r'Error loading "([^"]+)"', err_str)
-        dll_path = path_match.group(1) if path_match else ""
-        has_special = bool(re.search(r"[\s\(\)\[\]{}]|[^\x00-\x7F]", dll_path))
-
-        msg = "PyTorch DLL 加载失败，无法启动转写引擎。\n\n"
-        if has_special:
-            msg += (
-                "检测到路径含特殊字符（空格/括号/中文等），这会导致 PyTorch 无法加载。\n"
-                "请将项目移动到纯英文且无空格的路径，如 C:\\MusicToMidi\n"
-            )
-        else:
-            msg += (
-                "可能原因及解决方法：\n"
-                + get_torch_dll_troubleshooting(frozen=bool(getattr(sys, "frozen", False)))
-                + "\n"
-            )
-        msg += f"\n原始错误: {e}"
-        raise RuntimeError(msg) from e
+        raise RuntimeError(
+            "PyTorch 原生运行时加载失败，无法启动转写引擎。"
+            "请重新运行当前平台的安装脚本，并确认 Python 与 PyTorch 架构一致。"
+            f"\n\n原始错误: {e}"
+        ) from e
 
 
 @contextmanager
@@ -319,11 +298,6 @@ class YourMT3Transcriber:
         """
         self.config = config
         self.device = get_device(config.use_gpu, config.gpu_device)
-
-        # DirectML 不支持 YourMT3 所需的高级操作（ComplexFloat STFT、RoPE 等），回退 CPU
-        if "privateuseone" in self.device:
-            logger.warning("DirectML 不兼容 YourMT3 模型（STFT/RoPE 算子不支持），回退 CPU 模式")
-            self.device = "cpu"
 
         # CPU 模式下动态设置线程数，充分利用多核 CPU 同时保留 2 核给 GUI
         if self.device == "cpu":
@@ -568,9 +542,6 @@ class YourMT3Transcriber:
 
                         end = min(i + bsz, n_segments)
                         x = audio_segments[i:end]
-                        if self.device.startswith("xpu"):
-                            x = x.to(self.device)
-
                         preds = model.inference(x, None).detach().cpu().numpy()
 
                         pred_token_array_file.append(preds)
@@ -1081,8 +1052,7 @@ class YourMT3Transcriber:
 
         audio_segments = slice_padded_array(audio_np, input_frames, slice_hop, pad=True)
         audio_segments = torch.from_numpy(audio_segments.astype("float32")).unsqueeze(1)
-        if not self.device.startswith("xpu"):
-            audio_segments = audio_segments.to(self.device)
+        audio_segments = audio_segments.to(self.device)
         n_segments = audio_segments.shape[0]
         overlap_pct = 1 - slice_hop / input_frames
         logger.info(f"音频分段数: {n_segments}, 每段帧数: {input_frames}, 重叠: {overlap_pct:.0%}")
@@ -1170,7 +1140,7 @@ class YourMT3Transcriber:
             return result
 
         except Exception as e:
-            friendly_message = rewrite_cuda_runtime_error(e, self.device)
+            friendly_message = rewrite_accelerator_runtime_error(e, self.device)
             logger.error(f"YourMT3+ 转写失败: {friendly_message}")
             raise
 
@@ -1234,7 +1204,7 @@ class YourMT3Transcriber:
             return notes
 
         except Exception as e:
-            friendly_message = rewrite_cuda_runtime_error(e, self.device)
+            friendly_message = rewrite_accelerator_runtime_error(e, self.device)
             logger.error(f"YourMT3+ 单轨转写失败: {friendly_message}")
             raise RuntimeError(friendly_message) from e
 
@@ -1640,7 +1610,7 @@ class YourMT3Transcriber:
             return result
 
         except Exception as e:
-            friendly_message = rewrite_cuda_runtime_error(e, self.device)
+            friendly_message = rewrite_accelerator_runtime_error(e, self.device)
             logger.error(f"精确转写失败: {friendly_message}", exc_info=True)
             raise RuntimeError(f"精确转写失败: {friendly_message}") from e
 
@@ -1731,7 +1701,7 @@ class YourMT3Transcriber:
         )
         # Keep the complete song on host memory. The official inference_file
         # implementation and the streamed path below move only the current
-        # batch to the validated CUDA/XPU device.
+        # batch to the validated accelerator device.
         audio_segments = torch.from_numpy(
             audio_segments.astype("float32"),
         ).unsqueeze(1)
@@ -1957,7 +1927,7 @@ class YourMT3Transcriber:
             return instrument_notes, drum_notes
 
         except Exception as e:
-            friendly_message = rewrite_cuda_runtime_error(e, self.device)
+            friendly_message = rewrite_accelerator_runtime_error(e, self.device)
             logger.error(f"YourMT3+ 转写失败: {friendly_message}", exc_info=True)
             raise RuntimeError(f"YourMT3+ 转写失败: {friendly_message}") from e
 

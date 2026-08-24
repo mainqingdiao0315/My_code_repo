@@ -118,7 +118,7 @@ class AudioWaveformTests(unittest.TestCase):
         self.assertIn("does not exist", failed[0][0])
         self.assertIn("missing.wav", failed[0][0])
 
-    def test_ffmpeg_loader_accepts_unicode_windows_filenames(self):
+    def test_ffmpeg_loader_accepts_unicode_filenames(self):
         loaded, failed = self._load(self._known_wav("小林愛香 - 参考音轨.wav"))
 
         self.assertEqual(len(failed), 0)

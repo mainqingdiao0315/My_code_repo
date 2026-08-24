@@ -1,7 +1,7 @@
 """Run one real full-chain conversion matrix case.
 
-This helper is intentionally file-backed because Windows multiprocessing cannot
-re-import a stdin-based ``__main__`` module.
+This helper is intentionally file-backed so multiprocessing can re-import its
+``__main__`` module.
 """
 
 import argparse

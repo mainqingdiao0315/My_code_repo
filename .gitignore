@@ -24,11 +24,6 @@ wheels/
 .installed.cfg
 *.egg
 
-# PyInstaller
-*.manifest
-# 保留项目专用的 spec 文件
-# *.spec
-
 # Installer logs
 pip-log.txt
 pip-delete-this-directory.txt
@@ -56,19 +51,7 @@ coverage.xml
 
 # Environments
 .env
-.env.production
-.env.selfhost
 .venv
-env/
-venv/
-ENV/
-env.bak/
-venv.bak/
-
-# Virtual environment in project root
-Include/
-Lib/
-pyvenv.cfg
 
 # IDE
 .idea/
@@ -79,7 +62,6 @@ pyvenv.cfg
 
 # OS
 .DS_Store
-Thumbs.db
 
 # Project specific
 /models/
@@ -115,13 +97,7 @@ pasted-text*
 !/docs/
 /docs/*
 !/docs/muscriptor-model.md
-!/docs/docker-deployment.md
-!/docs/docker-deployment.en.md
-.tmp/ai4m-miros/
-/external/ai4m-miros/
 /.tmp/
-/MusicToMidi-Windows-Portable.7z.*
-/MusicToMidi-*-Portable*
 /.playwright-cli/
 uv.lock
 /tmp

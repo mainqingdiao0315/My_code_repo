@@ -2,7 +2,6 @@ import hashlib
 import json
 import subprocess
 import tempfile
-import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -264,7 +263,7 @@ class AriaAmtTranscriberTests(unittest.TestCase):
                 checkpoint_path.write_bytes(expected_payload[:-1] + b"X")
                 self.assertFalse(transcriber.is_model_available())
 
-    def test_non_windows_dev_transcribe_uses_aria_amt_cli_argument_order(self):
+    def test_dev_transcribe_uses_aria_amt_cli_argument_order(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             audio_path = tmp_path / "song.wav"
@@ -311,18 +310,6 @@ class AriaAmtTranscriberTests(unittest.TestCase):
                     return_value=True,
                 ),
                 patch(
-                    "src.core.aria_amt_transcriber.platform.system",
-                    return_value="Linux",
-                ),
-                patch(
-                    "src.core.aria_amt_transcriber.get_accelerator_type",
-                    return_value="cuda",
-                ),
-                patch(
-                    "src.core.aria_amt_transcriber.is_frozen_app",
-                    return_value=False,
-                ),
-                patch(
                     "src.core.aria_amt_transcriber.subprocess.Popen",
                     side_effect=fake_popen,
                 ),
@@ -345,7 +332,7 @@ class AriaAmtTranscriberTests(unittest.TestCase):
             self.assertLess(command.index(ARIA_AMT_MODEL_CONFIG_NAME), command.index("-load_path"))
             self.assertLess(command.index(str(checkpoint_path)), command.index("-load_path"))
 
-    def test_windows_transcribe_uses_single_file_path_instead_of_posix_batch_cli(self):
+    def test_streaming_transcribe_uses_single_file_path_instead_of_batch_cli(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             audio_path = tmp_path / "song.wav"
@@ -355,11 +342,12 @@ class AriaAmtTranscriberTests(unittest.TestCase):
             checkpoint_path.write_bytes(b"weights")
             calls = []
 
-            def fake_windows_transcribe(input_path, temp_dir, progress_callback=None):
+            def fake_streaming_transcribe(input_path, temp_dir, progress_callback=None):
                 calls.append((input_path, temp_dir, progress_callback))
                 _write_valid_midi(temp_dir / "song.mid")
 
             transcriber = AriaAmtTranscriber(checkpoint_path=checkpoint_path)
+            transcriber.set_event_callback(lambda _event: None)
 
             with (
                 patch.object(AriaAmtTranscriber, "is_available", return_value=True),
@@ -368,16 +356,12 @@ class AriaAmtTranscriberTests(unittest.TestCase):
                     "is_model_available",
                     return_value=True,
                 ),
-                patch(
-                    "src.core.aria_amt_transcriber.platform.system",
-                    return_value="Windows",
-                ),
                 patch("src.core.aria_amt_transcriber.subprocess.Popen") as popen,
                 patch("src.core.aria_amt_transcriber.importlib.import_module") as import_module,
                 patch.object(
                     transcriber,
-                    "_run_transcription_windows_single_file",
-                    side_effect=fake_windows_transcribe,
+                    "_run_transcription_streamed_single_file",
+                    side_effect=fake_streaming_transcribe,
                 ),
             ):
                 result = transcriber.transcribe(str(audio_path), str(output_path))
@@ -390,7 +374,7 @@ class AriaAmtTranscriberTests(unittest.TestCase):
             popen.assert_not_called()
             import_module.assert_not_called()
 
-    def test_event_callback_uses_windowed_streaming_path_on_non_windows(self):
+    def test_event_callback_uses_streamed_single_file_path(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             audio_path = root / "song.wav"
@@ -418,10 +402,9 @@ class AriaAmtTranscriberTests(unittest.TestCase):
             with (
                 patch.object(AriaAmtTranscriber, "is_available", return_value=True),
                 patch.object(transcriber, "is_model_available", return_value=True),
-                patch("src.core.aria_amt_transcriber.platform.system", return_value="Linux"),
                 patch.object(
                     transcriber,
-                    "_run_transcription_windows_single_file",
+                    "_run_transcription_streamed_single_file",
                     side_effect=fake_streaming,
                 ) as stream_path,
                 patch.object(transcriber, "_run_transcription_subprocess") as subprocess_path,
@@ -433,7 +416,7 @@ class AriaAmtTranscriberTests(unittest.TestCase):
             subprocess_path.assert_not_called()
             self.assertEqual(events[0]["type"], "snapshot")
 
-    def test_windows_segment_reader_does_not_use_torchaudio_stream_reader(self):
+    def test_segment_reader_does_not_use_torchaudio_stream_reader(self):
         waveform = torch.arange(0, 8, dtype=torch.float32).unsqueeze(0)
         with (
             patch(
@@ -446,7 +429,7 @@ class AriaAmtTranscriberTests(unittest.TestCase):
             ) as torchaudio_io,
         ):
             segments = list(
-                AriaAmtTranscriber._iter_windows_wav_segments(
+                AriaAmtTranscriber._iter_wav_segments(
                     Path("song.wav"),
                     sample_rate=4,
                     chunk_len_seconds=1,
@@ -458,66 +441,6 @@ class AriaAmtTranscriberTests(unittest.TestCase):
         self.assertTrue(segments)
         self.assertTrue(all(segment.shape[0] == 4 for segment in segments))
 
-    def test_frozen_non_windows_transcribe_runs_amt_in_process_instead_of_relaunching_exe(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_path = Path(tmp)
-            audio_path = tmp_path / "song.wav"
-            output_path = tmp_path / "out" / "song.mid"
-            checkpoint_path = tmp_path / "piano-medium-double-1.0.safetensors"
-            audio_path.write_bytes(b"wav")
-            checkpoint_path.write_bytes(b"weights")
-            calls = []
-
-            def fake_transcribe(**kwargs):
-                calls.append(kwargs)
-                save_dir = Path(kwargs["save_dir"])
-                save_dir.mkdir(parents=True, exist_ok=True)
-                _write_valid_midi(save_dir / "song.mid")
-
-            fake_run_module = types.SimpleNamespace(transcribe=fake_transcribe)
-            transcriber = AriaAmtTranscriber(checkpoint_path=checkpoint_path)
-
-            with (
-                patch.object(AriaAmtTranscriber, "is_available", return_value=True),
-                patch.object(
-                    transcriber,
-                    "is_model_available",
-                    return_value=True,
-                ),
-                patch(
-                    "src.core.aria_amt_transcriber.platform.system",
-                    return_value="Linux",
-                ),
-                patch(
-                    "src.core.aria_amt_transcriber.get_accelerator_type",
-                    return_value="cuda",
-                ),
-                patch("src.core.aria_amt_transcriber.subprocess.Popen") as popen,
-                patch(
-                    "src.core.aria_amt_transcriber.is_frozen_app",
-                    return_value=True,
-                ),
-                patch(
-                    "src.core.aria_amt_transcriber.importlib.import_module",
-                    return_value=fake_run_module,
-                ),
-            ):
-                result = transcriber.transcribe(str(audio_path), str(output_path))
-
-            self.assertEqual(result, str(output_path))
-            popen.assert_not_called()
-            self.assertEqual(len(calls), 1)
-            call = calls[0]
-            self.assertEqual(call["model_name"], ARIA_AMT_MODEL_CONFIG_NAME)
-            self.assertEqual(call["checkpoint_path"], str(checkpoint_path))
-            self.assertEqual(call["load_path"], str(audio_path))
-            self.assertIsNone(call["load_dir"])
-            self.assertEqual(call["batch_size"], 1)
-            save_dir = Path(call["save_dir"])
-            self.assertEqual(save_dir.parent, output_path.parent)
-            self.assertTrue(save_dir.name.startswith(".aria_amt_"))
-            self.assertFalse(save_dir.exists())
-
     def test_transcribe_reports_temp_dir_when_midi_is_missing(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
@@ -527,10 +450,11 @@ class AriaAmtTranscriberTests(unittest.TestCase):
             audio_path.write_bytes(b"wav")
             checkpoint_path.write_bytes(b"weights")
 
-            def fake_windows_transcribe(_input_path, temp_dir, progress_callback=None):
+            def fake_streaming_transcribe(_input_path, temp_dir, progress_callback=None):
                 (temp_dir / "debug.txt").write_text("no midi here", encoding="utf-8")
 
             transcriber = AriaAmtTranscriber(checkpoint_path=checkpoint_path)
+            transcriber.set_event_callback(lambda _event: None)
 
             with (
                 patch.object(AriaAmtTranscriber, "is_available", return_value=True),
@@ -539,14 +463,10 @@ class AriaAmtTranscriberTests(unittest.TestCase):
                     "is_model_available",
                     return_value=True,
                 ),
-                patch(
-                    "src.core.aria_amt_transcriber.platform.system",
-                    return_value="Windows",
-                ),
                 patch.object(
                     transcriber,
-                    "_run_transcription_windows_single_file",
-                    side_effect=fake_windows_transcribe,
+                    "_run_transcription_streamed_single_file",
+                    side_effect=fake_streaming_transcribe,
                 ),
             ):
                 with self.assertRaisesRegex(RuntimeError, "临时输出目录") as cm:
@@ -572,13 +492,13 @@ class AriaAmtTranscriberTests(unittest.TestCase):
             stale_bytes = output_path.read_bytes()
 
             transcriber = AriaAmtTranscriber(checkpoint_path=checkpoint_path)
+            transcriber.set_event_callback(lambda _event: None)
             with (
                 patch.object(AriaAmtTranscriber, "is_available", return_value=True),
                 patch.object(transcriber, "is_model_available", return_value=True),
-                patch("src.core.aria_amt_transcriber.platform.system", return_value="Windows"),
                 patch.object(
                     transcriber,
-                    "_run_transcription_windows_single_file",
+                    "_run_transcription_streamed_single_file",
                     return_value=None,
                 ),
             ):

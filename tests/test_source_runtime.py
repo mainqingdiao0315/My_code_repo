@@ -10,16 +10,16 @@ from src.utils import source_runtime
 
 @pytest.fixture(autouse=True)
 def _isolate_accelerator_selection(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep default-venv cases deterministic under CUDA and XPU test runners."""
+    """Keep default-venv cases deterministic under accelerator test runners."""
 
     monkeypatch.delenv("MUSIC_TO_MIDI_ACCELERATOR", raising=False)
 
 
 def _runtime_layout(tmp_path: Path) -> tuple[Path, Path, Path, Path]:
     project_root = tmp_path / "project"
-    venv_root = project_root / "venv"
-    python = venv_root / "Scripts" / "python.exe"
-    package_root = venv_root / "Lib" / "site-packages" / "muscriptor"
+    venv_root = project_root / ".venv-macos"
+    python = venv_root / "bin" / "python"
+    package_root = venv_root / "lib" / "python3.11" / "site-packages" / "muscriptor"
     python.parent.mkdir(parents=True)
     python.touch()
     package_root.mkdir(parents=True)
@@ -41,8 +41,8 @@ def _validate(
         "executable": python,
         "prefix": venv_root,
         "base_prefix": project_root / "base-python",
-        "platform_name": "nt",
-        "frozen": False,
+        "platform_name": "darwin",
+        "machine": "arm64",
     }
     arguments.update(overrides)
     return source_runtime.validate_source_runtime_identity(project_root, **arguments)
@@ -55,31 +55,6 @@ def test_accepts_isolated_project_venv_and_exact_muscriptor(
     monkeypatch.setattr(source_runtime, "validate_muscriptor_runtime_identity", lambda _root: "")
 
     assert _validate(project_root, venv_root, python, package_root) == ""
-
-
-def test_accepts_isolated_xpu_venv_and_reports_its_exact_repair_path(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    project_root = tmp_path / "project"
-    venv_root = project_root / "venv-xpu"
-    python = venv_root / "Scripts" / "python.exe"
-    package_root = venv_root / "Lib" / "site-packages" / "muscriptor"
-    python.parent.mkdir(parents=True)
-    python.touch()
-    package_root.mkdir(parents=True)
-    (venv_root / "pyvenv.cfg").write_text(
-        "include-system-site-packages = false\n", encoding="utf-8"
-    )
-    monkeypatch.setenv("MUSIC_TO_MIDI_ACCELERATOR", "xpu")
-    monkeypatch.setattr(source_runtime, "validate_muscriptor_runtime_identity", lambda _root: "")
-
-    assert _validate(project_root, venv_root, python, package_root) == ""
-    failure = source_runtime.source_runtime_failure_message(
-        "broken runtime",
-        project_root,
-        platform_name="nt",
-    )
-    assert str(python) in failure
 
 
 def test_accepts_isolated_mps_venv_and_reports_macos_scripts(
@@ -104,15 +79,15 @@ def test_accepts_isolated_mps_venv_and_reports_macos_scripts(
         executable=python,
         prefix=venv_root,
         base_prefix=project_root / "base-python",
-        platform_name="posix",
-        frozen=False,
+        platform_name="darwin",
+        machine="arm64",
     )
 
     assert error == ""
     failure = source_runtime.source_runtime_failure_message(
         "broken runtime",
         project_root,
-        platform_name="posix",
+        platform_name="darwin",
     )
     assert str(python) in failure
     assert "./install_macos.sh" in failure
@@ -168,7 +143,7 @@ def test_rejects_global_python_before_muscriptor_validation(
         "validate_muscriptor_runtime_identity",
         unexpected_identity_check,
     )
-    global_python = project_root / "global" / "python.exe"
+    global_python = project_root / "global" / "python"
 
     error = _validate(
         project_root,
@@ -193,7 +168,7 @@ def test_rejects_a_different_virtual_environment(tmp_path: Path) -> None:
         venv_root,
         python,
         package_root,
-        executable=foreign_venv / "Scripts" / "python.exe",
+        executable=foreign_venv / "bin" / "python",
         prefix=foreign_venv,
     )
 
@@ -249,13 +224,6 @@ def test_preserves_exact_muscriptor_identity_failure(
     assert source_runtime.MUSCRIPTOR_SOURCE_REQUIREMENT in error
 
 
-def test_frozen_application_is_outside_source_runtime_gate(tmp_path: Path) -> None:
-    assert (
-        source_runtime.validate_source_runtime_identity(tmp_path / "missing-project", frozen=True)
-        == ""
-    )
-
-
 def test_requirement_failure_exits_before_application_start(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -271,12 +239,8 @@ def test_requirement_failure_exits_before_application_start(
     assert raised.value.code == 2
     error_output = capsys.readouterr().err
     assert "源码运行时校验失败" in error_output
-    if os.name == "nt":
-        assert "install.bat" in error_output
-        assert "run.bat" in error_output
-    else:
-        assert "./install.sh" in error_output
-        assert "./run.sh" in error_output
+    assert "./install_macos.sh" in error_output
+    assert "./run_macos.sh" in error_output
 
 
 def test_web_api_launcher_gates_source_runtime_before_argument_parsing() -> None:
@@ -299,12 +263,7 @@ def test_web_api_launcher_gates_source_runtime_before_argument_parsing() -> None
     create_app.assert_not_called()
 
 
-@pytest.mark.parametrize("relative_path", ("README.md", "docs/README.md", "docs/README_zh.md"))
-def test_source_run_documentation_uses_exact_project_interpreters(
-    relative_path: str,
-) -> None:
-    documentation = (source_runtime.PROJECT_ROOT / relative_path).read_text(encoding="utf-8")
-
-    assert ".\\venv\\Scripts\\python.exe -m src.main" in documentation
-    assert "./venv/bin/python -m src.main" in documentation
-    assert "include-system-site-packages=false" in documentation
+def test_source_run_documentation_uses_project_interpreters() -> None:
+    documentation = (source_runtime.PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
+    assert "./run_macos.sh --web" in documentation
+    assert "./run_macos.sh" in documentation

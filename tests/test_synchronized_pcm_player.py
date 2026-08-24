@@ -1,18 +1,15 @@
 from __future__ import annotations
 
 import os
-import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
 import soundfile as sf
+from PyQt6.QtMultimedia import QAudio
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt6.QtMultimedia import QAudio, QAudioFormat, QMediaDevices
-from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication
 
 from src.gui.synchronized_pcm_player import (
     SynchronizedPcmPlayer,
@@ -121,62 +118,3 @@ def test_exhausted_idle_source_finishes_even_when_backend_clock_lags() -> None:
     finally:
         player._sink = None
         player._source = None
-
-
-@pytest.mark.skipif(
-    sys.platform != "win32" or os.environ.get("MUSIC_TO_MIDI_RUN_AUDIO_DEVICE_TESTS") != "1",
-    reason="requires an explicitly enabled Windows audio-device acceptance run",
-)
-def test_windows_audio_sink_survives_repeated_pause_seek_and_resume(tmp_path: Path) -> None:
-    app = QApplication.instance() or QApplication([])
-    audio_format = QAudioFormat()
-    audio_format.setSampleRate(44_100)
-    audio_format.setChannelCount(2)
-    audio_format.setSampleFormat(QAudioFormat.SampleFormat.Int16)
-    device = QMediaDevices.defaultAudioOutput()
-    if device.isNull() or not device.isFormatSupported(audio_format):
-        pytest.skip("the current Windows output device cannot run 44.1 kHz stereo Int16")
-
-    time_axis = np.arange(44_100 * 2, dtype="float32") / 44_100.0
-    original = _write_mono_wav(
-        tmp_path / "original.wav",
-        0.01 * np.sin(2.0 * np.pi * 220.0 * time_axis),
-    )
-    midi = _write_mono_wav(
-        tmp_path / "midi.wav",
-        0.01 * np.sin(2.0 * np.pi * 440.0 * time_axis),
-    )
-    player = SynchronizedPcmPlayer()
-    errors: list[str] = []
-    player.error_occurred.connect(errors.append)
-    player.configure(
-        original_wav=original,
-        midi_wav=midi,
-        instrument_wavs={},
-        playback_rate=1.0,
-    )
-
-    try:
-        assert player.output_stream_count == 1
-        player.play()
-        QTest.qWait(120)
-        assert player.is_playing
-        assert player.position_seconds > 0.0
-
-        for target in (0.75, 0.0, 1.25, 0.2, 1.6, 0.0):
-            player.pause()
-            assert not player.is_playing
-            player.seek(target)
-            assert player.position_seconds == pytest.approx(target, abs=1.0 / 44_100.0)
-            player.play()
-            QTest.qWait(45)
-            assert player.is_playing
-            assert player.output_stream_count == 1
-
-        player.set_playback_rate(1.25)
-        QTest.qWait(80)
-        assert player.is_playing
-        assert errors == []
-    finally:
-        player.shutdown()
-        app.processEvents()

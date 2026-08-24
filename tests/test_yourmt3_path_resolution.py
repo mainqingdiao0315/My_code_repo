@@ -31,14 +31,14 @@ class TestYourMT3PathResolution(unittest.TestCase):
             "mc13_256_g4_all_v7_mt3f_sqr_rms_moe_wf4_n8k2_silu_rope_rp_b80_ps2"
         )
 
-    def test_default_model_is_official_space_moe_nops(self):
-        """测试默认模型对齐官方 Hugging Face Space 的 noPS MoE"""
+    def test_default_model_is_official_moe_nops(self):
+        """测试默认模型对齐官方发布的 noPS MoE"""
         self.assertEqual(DEFAULT_MODEL, "yptf_moe_multi_nops")
         self.assertTrue(YOURMT3_MODELS["yptf_moe_multi_nops"].get("recommended"))
         self.assertFalse(YOURMT3_MODELS["yptf_moe_multi_ps"].get("recommended", False))
 
-    def test_official_colab_model_modes_are_registered_with_descriptions(self):
-        """测试官方 Colab 风格模型模式都已注册并带用户说明"""
+    def test_official_model_modes_are_registered_with_descriptions(self):
+        """测试官方模型模式都已注册并带用户说明"""
         self.assertEqual(
             list(OFFICIAL_YOURMT3_MODEL_KEYS),
             list(YOURMT3_MODELS.keys())[:5],

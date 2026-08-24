@@ -61,7 +61,7 @@ def test_model_snapshot_contains_only_stable_real_notes_and_writer_programs():
 def test_jsonl_stream_reader_never_exposes_a_partial_event(tmp_path: Path):
     path = tmp_path / "events.jsonl"
     first = snapshot_event(
-        backend="MIROS",
+        backend="YourMT3+",
         completed=1,
         total=3,
         frontier_seconds=5.0,
@@ -94,7 +94,6 @@ def test_processing_worker_wires_every_backend_to_one_real_event_signal():
         def __init__(self, _config):
             for name in (
                 "yourmt3_transcriber",
-                "miros_transcriber",
                 "muscriptor_transcriber",
                 "transkun_transcriber",
                 "transkun_v2_aug_transcriber",
@@ -114,7 +113,6 @@ def test_processing_worker_wires_every_backend_to_one_real_event_signal():
     payload = {"type": "snapshot", "completed": 1, "total": 1, "notes": []}
     for name in (
         "yourmt3_transcriber",
-        "miros_transcriber",
         "muscriptor_transcriber",
         "transkun_transcriber",
         "transkun_v2_aug_transcriber",
@@ -125,5 +123,5 @@ def test_processing_worker_wires_every_backend_to_one_real_event_signal():
         assert transcriber.callback is not None
         transcriber.callback(payload)
 
-    assert received == [payload] * 7
+    assert received == [payload] * 6
     worker.deleteLater()

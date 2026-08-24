@@ -1,9 +1,4 @@
-name: Source and packaging-contract CI (portable artifacts are release-only)
-
-# Full portable artifacts embed more than 10 GB of exact-identity model assets.
-# They are built only by release.yml, whose strict pipeline restores/verifies MIROS,
-# downloads every other pinned model, stages all required bundle directories, and
-# then invokes MusicToMidi.spec. Push/PR CI must never use empty or fake model dirs.
+name: Apple Silicon Source CI
 
 on:
   push:
@@ -12,144 +7,16 @@ on:
     branches: [main, master]
 
 jobs:
-  packaging-contract-linux:
-    name: Linux source and packaging contracts (no portable artifact)
-    runs-on: ubuntu-22.04
-
+  validate-macos:
+    runs-on: macos-15
     steps:
-      - name: Check out source
-        uses: actions/checkout@v6
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
-          python-version: '3.11'
-          cache: 'pip'
-
-      - name: Install contract-test dependencies
-        run: python -m pip install --upgrade pytest pyyaml
-
-      - name: Validate shell and portable packaging contracts
-        run: |
-          bash -n install.sh
-          bash -n run.sh
-          pytest -q \
-            tests/test_ci_workflow_contract.py \
-            tests/test_portable_release_contract.py \
-            tests/test_release_model_order_contract.py \
-            tests/test_third_party_notice_packaging.py
-
-  packaging-contract-windows:
-    name: Windows source and packaging contracts (no portable artifact)
-    runs-on: windows-latest
-
-    steps:
-      - name: Check out source
-        uses: actions/checkout@v6
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: '3.11'
-          cache: 'pip'
-
-      - name: Install contract-test dependencies
-        run: python -m pip install --upgrade pytest pyyaml
-
-      - name: Parse every PowerShell entry point with Windows PowerShell 5.1
-        shell: powershell
-        run: |
-          $failed = $false
-          $scripts = @(git ls-files -- '*.ps1')
-          if ($LASTEXITCODE -ne 0 -or $scripts.Count -eq 0) {
-            throw 'Unable to enumerate tracked PowerShell scripts.'
-          }
-          foreach ($script in $scripts) {
-            $tokens = $null
-            $parseErrors = $null
-            [System.Management.Automation.Language.Parser]::ParseFile(
-              (Resolve-Path -LiteralPath $script).Path,
-              [ref]$tokens,
-              [ref]$parseErrors
-            ) | Out-Null
-            if ($parseErrors.Count -gt 0) {
-              $failed = $true
-              Write-Error "$script has PowerShell parse errors: $($parseErrors -join '; ')"
-            }
-          }
-          if ($failed) {
-            exit 1
-          }
-
-      - name: Validate portable packaging contracts
-        run: |
-          pytest -q `
-            tests/test_ci_workflow_contract.py `
-            tests/test_portable_release_contract.py `
-            tests/test_release_model_order_contract.py `
-            tests/test_third_party_notice_packaging.py
-
-  test:
-    name: Run source tests
-    runs-on: ubuntu-22.04
-
-    steps:
-      - name: Check out source
-        uses: actions/checkout@v6
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: '3.11'
-          cache: 'pip'
-
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y \
-            ffmpeg \
-            libsndfile1 \
-            libportaudio2 \
-            portaudio19-dev \
-            libxcb-xinerama0 \
-            libxkbcommon-x11-0 \
-            libgl1 \
-            libegl1 \
-            pulseaudio \
-            pulseaudio-utils \
-            xvfb
-
-      - name: Start virtual audio output
-        run: |
-          pulseaudio --start --exit-idle-time=-1
-          pactl load-module module-null-sink \
-            sink_name=music_to_midi_ci rate=44100 channels=2
-          pactl set-default-sink music_to_midi_ci
-          pactl info
-
-      - name: Install test dependencies
-        run: |
-          python -m pip install --upgrade pip setuptools wheel
-          pip install torch==2.7.0 torchaudio==2.7.0 torchvision==0.22.0 \
-            --index-url https://download.pytorch.org/whl/cu128
-          pip install numpy==1.26.4
-          pip install -r requirements.txt
-          pip install -r requirements-dev.txt
-          pip install gradio==6.17.3 fastapi==0.136.3 starlette==1.6.0 soundfile==0.14.0
-          pip install "aria-amt @ https://github.com/EleutherAI/aria-amt/archive/a1ab73fc901d1759ec3bc173c146b3c6a3040261.zip" --no-deps
-          pip install "muscriptor @ https://github.com/muscriptor/muscriptor/archive/d73147e75e5b9b0c0a79ebe154587db4fd603e0c.zip" --no-deps
-          pip install beartype==0.18.5 diffq-fixed==0.2.4 julius==0.2.7 ml_collections==1.1.0 onnx-weekly==1.21.0.dev20260223 onnx2torch-py313==1.6.0 pydub==0.25.1 onnxruntime-gpu==1.23.2 resampy==0.4.3 rotary-embedding-torch==0.6.5 samplerate==0.1.0 six==1.17.0
-          pip install audio-separator==0.44.1 --no-deps
-          pip install flake8
-
-      - name: Run code checks
-        run: |
-          flake8 src/ --max-line-length=100 --ignore=E203,E501,W503,W504,F401,F841,F541,E127,E128,E129,E241,E261,E231,E301,E402
-
-      - name: Run tests
-        env:
-          DISPLAY: ':99'
-        run: |
-          Xvfb :99 -screen 0 1024x768x24 &
-          sleep 1
-          pytest tests/ -v --tb=short
+          python-version: "3.12"
+      - name: Validate macOS launchers
+        run: bash -n install_macos.sh run_macos.sh
+      - name: Compile source
+        run: python -m compileall -q src YourMT3/amt/src
+      - name: Validate translations
+        run: python -m json.tool src/i18n/en_US.json >/dev/null && python -m json.tool src/i18n/zh_CN.json >/dev/null

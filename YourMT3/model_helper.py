@@ -1,5 +1,4 @@
 # @title Model helper
-# import spaces # for zero-GPU
 
 import os
 from collections import Counter
@@ -103,9 +102,6 @@ def load_model_checkpoint(args=None, device='cpu'):
                      debug_mode=args.debug_mode)
     print(f"Task: {tm.task_name}, Max Shift Steps: {tm.max_shift_steps}")
 
-    # Use GPU if available
-    # device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-
     # Model
     model = YourMT3(
         audio_cfg=audio_cfg,
@@ -132,7 +128,9 @@ def transcribe(model, audio_info):
     audio = torch.mean(audio, dim=0).unsqueeze(0)
     audio = torchaudio.functional.resample(audio, sr, model.audio_cfg['sample_rate'])
     audio_segments = slice_padded_array(audio, model.audio_cfg['input_frames'], model.audio_cfg['input_frames'])
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    if not torch.backends.mps.is_available():
+        raise RuntimeError("YourMT3 requires Apple Metal (MPS)")
+    device = torch.device("mps")
     audio_segments = torch.from_numpy(audio_segments.astype('float32')).to(device).unsqueeze(1) # (n_seg, 1, seg_sz)
     t.stop(); t.print_elapsed_time("converting audio");
 

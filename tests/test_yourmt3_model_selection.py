@@ -45,7 +45,11 @@ class YourMT3ModelSelectionTests(unittest.TestCase):
     def test_prepare_and_infer_passes_configured_yourmt3_model_to_loader(self):
         transcriber = YourMT3Transcriber(Config(yourmt3_model="yptf_moe_multi_nops"))
 
-        with patch.object(transcriber, "_load_model", side_effect=InterruptedError("stop")) as load_model:
+        with patch(
+            "src.core.yourmt3_transcriber.ensure_accelerator_runtime_compatibility"
+        ), patch.object(
+            transcriber, "_load_model", side_effect=InterruptedError("stop")
+        ) as load_model:
             with self.assertRaises(InterruptedError):
                 transcriber._prepare_and_infer("unused.wav")
 

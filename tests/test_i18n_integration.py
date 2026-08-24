@@ -87,7 +87,7 @@ class TestDesktopI18nIntegration(unittest.TestCase):
     def test_language_switch_refreshes_selected_file_prefix(self):
         window = self._window("zh_CN")
         try:
-            window.dropzone._set_file(r"C:\tmp\song.wav")
+            window.dropzone._set_file("/tmp/song.wav")
 
             set_language("en_US")
             window._update_translations()
@@ -96,8 +96,7 @@ class TestDesktopI18nIntegration(unittest.TestCase):
         finally:
             window.close()
 
-    def test_selected_file_display_name_handles_windows_and_posix_paths(self):
-        self.assertEqual(_display_file_name(r"C:\tmp\song.wav"), "song.wav")
+    def test_selected_file_display_name_handles_posix_paths(self):
         self.assertEqual(_display_file_name("/tmp/song.wav"), "song.wav")
 
     def test_completion_dialog_summary_keys_are_translated(self):
@@ -168,7 +167,6 @@ class TestDesktopI18nIntegration(unittest.TestCase):
                 self.assertIn("settings.general.language", keys)
                 self.assertIn("main.tracks.title", keys)
                 self.assertIn("main.output.options.saveTracks", keys)
-                self.assertIn("space.mode.vocal_split_info", keys)
                 self.assertIn("main.progress.stages.separation", keys)
 
                 legacy_keys = {
@@ -178,7 +176,6 @@ class TestDesktopI18nIntegration(unittest.TestCase):
                     "main.engine.aria_amt_tooltip",
                     "main.engine.aria_amt_general_hint",
                     "main.engine.aria_amt_six_stem_hint",
-                    "main.engine.aria_amt_with_miros_hint",
                     "main.tracks.vocals",
                     "main.tracks.program",
                     "main.programs.piano",
@@ -200,7 +197,7 @@ class TestDesktopI18nIntegration(unittest.TestCase):
         reference_pattern = re.compile(r"(?:\bt|\bst|_pt|\.t)\(\s*['\"]([A-Za-z0-9_.]+)['\"]")
 
         referenced_keys = set()
-        source_paths = list(Path("src").rglob("*.py")) + [Path("space/app.py")]
+        source_paths = list(Path("src").rglob("*.py"))
         for path in source_paths:
             text = path.read_text(encoding="utf-8")
             referenced_keys.update(reference_pattern.findall(text))

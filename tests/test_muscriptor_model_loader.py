@@ -21,14 +21,9 @@ class _SingleCodebookModel(torch.nn.Module):
         self.linear = torch.nn.Linear(2, 4, bias=False)
 
 
-def test_xpu_uses_safetensors_pread_without_changing_other_accelerators(capsys):
-    assert _safetensors_open_kwargs(torch.device("xpu:0")) == {"backend": "pread"}
-    assert _safetensors_open_kwargs(torch.device("cuda:0")) == {}
+def test_safetensors_uses_default_reader_options():
+    assert _safetensors_open_kwargs(torch.device("mps")) == {}
     assert _safetensors_open_kwargs(torch.device("cpu")) == {}
-    assert (
-        "Loading MuScriptor checkpoint with safetensors backend=pread on xpu:0"
-        in capsys.readouterr().out
-    )
 
 
 def test_mps_loading_device_check_accepts_pytorchs_mps_zero_notation():
@@ -44,91 +39,6 @@ def test_mps_loading_device_check_accepts_pytorchs_mps_zero_notation():
             }
 
     assert _unexpected_state_device_keys(FakeModel(), torch.device("mps")) == ["on_cpu"]
-
-
-def test_xpu_opens_pread_source_before_allocating_the_unified_memory_model(
-    tmp_path: Path, monkeypatch
-):
-    from types import SimpleNamespace
-
-    import muscriptor.transcription_model as upstream
-
-    import src.core.muscriptor_model_loader as loader
-
-    events = []
-
-    class SourceContext:
-        def __enter__(self):
-            events.append("enter_source")
-            return object()
-
-        def __exit__(self, exc_type, exc, traceback):
-            events.append("exit_source")
-            return False
-
-    class FakeModel:
-        def __init__(self):
-            self.device = None
-
-        def eval(self):
-            events.append("eval_model")
-            return self
-
-        def to(self, device):
-            events.append("move_model")
-            self.device = device
-            return self
-
-        def state_dict(self):
-            return {"weight": SimpleNamespace(device=self.device)}
-
-    model = FakeModel()
-
-    def open_source(checkpoint, target_device):
-        events.append("open_source")
-        assert target_device == torch.device("xpu:0")
-        return SourceContext(), "pread"
-
-    def build_model(target_device, config):
-        events.append("build_model")
-        assert target_device == torch.device("xpu:0")
-        assert config == "verified-config"
-        return model
-
-    def copy_source(actual_model, source, target_device, reader_backend):
-        events.append("copy_source")
-        assert actual_model is model
-        assert target_device == torch.device("xpu:0")
-        assert reader_backend == "pread"
-        return 2
-
-    monkeypatch.setattr(loader, "_open_safetensors_source", open_source)
-    monkeypatch.setattr(loader, "_copy_safetensors_source_in_place", copy_source)
-    monkeypatch.setattr(upstream, "_resolve_config", lambda *_args: "verified-config")
-    monkeypatch.setattr(upstream, "_build_model", build_model)
-    monkeypatch.setattr(upstream, "MT3Tokenizer", lambda **_kwargs: "tokenizer")
-    monkeypatch.setattr(
-        upstream,
-        "TranscriptionModel",
-        lambda **kwargs: SimpleNamespace(**kwargs),
-    )
-
-    result = loader.load_muscriptor_model_memory_bounded(
-        tmp_path / "model.safetensors",
-        "xpu:0",
-        processing_chain="official",
-    )
-
-    assert result.model is model
-    assert events == [
-        "open_source",
-        "enter_source",
-        "build_model",
-        "eval_model",
-        "copy_source",
-        "exit_source",
-        "move_model",
-    ]
 
 
 def test_safetensors_are_strictly_remapped_and_loaded_in_place(tmp_path: Path):

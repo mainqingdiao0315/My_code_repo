@@ -89,7 +89,7 @@ def test_required_profile_selection_fails_closed_when_missing(monkeypatch):
 
 
 def test_explicit_selection_does_not_probe_or_advertise_unselected_profiles(monkeypatch):
-    monkeypatch.setenv(profile_module.ENABLED_PROFILES_ENV, "miros")
+    monkeypatch.setenv(profile_module.ENABLED_PROFILES_ENV, "muscriptor")
     monkeypatch.setenv(profile_module.REQUIRE_ENABLED_PROFILES_ENV, "1")
     probed: list[str] = []
 
@@ -107,9 +107,9 @@ def test_explicit_selection_does_not_probe_or_advertise_unselected_profiles(monk
     monkeypatch.setattr(profile_module, "_profile_unavailable_reason", inspect_one)
     snapshot = inspect_model_profiles(refresh=True)
     assert snapshot.ready is True
-    assert snapshot.enabled_profiles == ("miros",)
-    assert probed == ["miros"]
-    assert snapshot.status("miros").available is True
+    assert snapshot.enabled_profiles == ("muscriptor",)
+    assert probed == ["muscriptor"]
+    assert snapshot.status("muscriptor").available is True
     assert snapshot.status("piano_aria_amt").available is False
     assert "not enabled" in str(snapshot.status("piano_aria_amt").unavailable_reason)
 
@@ -198,8 +198,7 @@ def test_beat_this_readiness_validates_the_runtime_resolved_checkpoint(monkeypat
     assert "missing or failed" in str(profile_module._beat_this_unavailable_reason())
 
 
-@pytest.mark.parametrize("frozen", [False, True])
-def test_audio_separator_readiness_uses_a_real_isolated_runtime_entrypoint(monkeypatch, frozen):
+def test_audio_separator_readiness_uses_a_real_isolated_runtime_entrypoint(monkeypatch):
     calls: list[list[str]] = []
 
     def run(command, **_kwargs):
@@ -207,24 +206,13 @@ def test_audio_separator_readiness_uses_a_real_isolated_runtime_entrypoint(monke
         return subprocess.CompletedProcess(command, 0, stdout="runtime ready")
 
     monkeypatch.setattr(profile_module.subprocess, "run", run)
-    if frozen:
-        monkeypatch.setattr(sys, "frozen", True, raising=False)
-    else:
-        monkeypatch.delattr(sys, "frozen", raising=False)
     profile_module._audio_separator_runtime_unavailable_reason.cache_clear()
 
     assert profile_module._audio_separator_runtime_unavailable_reason("vocal_split") is None
     assert len(calls) == 1
-    if frozen:
-        assert calls[0] == [
-            sys.executable,
-            MODEL_PROFILE_RUNTIME_PROBE_SWITCH,
-            "vocal_split",
-        ]
-    else:
-        assert calls[0][0:2] == [sys.executable, "-c"]
-        assert "run_model_profile_runtime_probe" in calls[0][2]
-        assert calls[0][3] == "vocal_split"
+    assert calls[0][0:2] == [sys.executable, "-c"]
+    assert "run_model_profile_runtime_probe" in calls[0][2]
+    assert calls[0][3] == "vocal_split"
 
 
 def test_api_rejects_an_unavailable_profile_before_creating_job_files(tmp_path, monkeypatch):

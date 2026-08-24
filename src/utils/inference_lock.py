@@ -52,20 +52,6 @@ def _raise_if_cancelled(cancel_check: CancelCheck | None) -> None:
 
 
 def _try_lock_file(stream) -> bool:
-    if os.name == "nt":
-        import msvcrt
-
-        stream.seek(0)
-        try:
-            msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
-            return True
-        except OSError as exc:
-            if exc.errno in {errno.EACCES, errno.EAGAIN, errno.EDEADLK} or getattr(
-                exc, "winerror", None
-            ) in {33, 36}:
-                return False
-            raise
-
     import fcntl
 
     try:
@@ -78,13 +64,6 @@ def _try_lock_file(stream) -> bool:
 
 
 def _unlock_file(stream) -> None:
-    if os.name == "nt":
-        import msvcrt
-
-        stream.seek(0)
-        msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
-        return
-
     import fcntl
 
     fcntl.flock(stream.fileno(), fcntl.LOCK_UN)

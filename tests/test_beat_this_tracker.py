@@ -140,72 +140,49 @@ def test_runtime_uses_only_final0_without_dbn_or_half_precision(tmp_path):
         return FakeRuntime()
 
     tracker = BeatThisTracker(
-        Config(use_gpu=False, enable_tempo_map=False),
+        Config(use_gpu=True, enable_tempo_map=False),
         checkpoint_path=checkpoint,
         tracker_factory=factory,
     )
     with mock.patch(
         "src.core.beat_this_tracker.validate_beat_this_checkpoint",
         return_value=checkpoint,
-    ):
+    ), mock.patch("src.core.beat_this_tracker.get_device", return_value="mps"), mock.patch(
+        "src.core.beat_this_tracker.ensure_accelerator_runtime_compatibility"
+    ), mock.patch("src.core.beat_this_tracker.ensure_module_on_device"):
+        FakeRuntime.model = object()
         result = tracker.detect(str(audio))
 
     assert result.bpm == pytest.approx(120.0)
     assert factory_args == {
         "checkpoint_path": str(checkpoint),
-        "device": "cpu",
+        "device": "mps",
         "float16": False,
         "dbn": False,
     }
 
 
 @pytest.mark.parametrize("raises", [False, True])
-def test_cuda_tracking_disables_cudnn_tf32_only_for_final0_call(tmp_path, raises):
+def test_mps_tracking_preserves_runtime_errors(tmp_path, raises):
     audio = tmp_path / "input.wav"
     audio.write_bytes(b"audio-placeholder")
-    observed_allow_tf32 = []
-
     class FakeRuntime:
         def __call__(self, _audio_path):
-            observed_allow_tf32.append(torch.backends.cudnn.allow_tf32)
             if raises:
                 raise RuntimeError("inference failed")
             beats = np.arange(12, dtype=float) * 0.5
             return beats, beats[::4]
 
     tracker = BeatThisTracker(Config(use_gpu=True, gpu_device=0))
-    tracker._device = "cuda:0"
-    previous_allow_tf32 = torch.backends.cudnn.allow_tf32
-    torch.backends.cudnn.allow_tf32 = True
-    try:
-        with mock.patch.object(tracker, "_load_tracker", return_value=FakeRuntime()):
-            if raises:
-                with pytest.raises(RuntimeError, match="inference failed"):
-                    tracker.track_raw(str(audio))
-            else:
-                beats, downbeats = tracker.track_raw(str(audio))
-                assert len(beats) == 12
-                assert len(downbeats) == 3
-
-        assert observed_allow_tf32 == [False]
-        assert torch.backends.cudnn.allow_tf32 is True
-    finally:
-        torch.backends.cudnn.allow_tf32 = previous_allow_tf32
-
-
-def test_frozen_runtime_never_substitutes_a_user_cache_checkpoint(tmp_path):
-    executable_root = tmp_path / "portable"
-    internal_root = executable_root / "_internal"
-    with (
-        mock.patch("src.core.beat_this_tracker.is_frozen_app", return_value=True),
-        mock.patch(
-            "src.core.beat_this_tracker.get_bundle_roots",
-            return_value=[executable_root, internal_root],
-        ),
-    ):
-        resolved = get_beat_this_checkpoint_path()
-
-    assert resolved == internal_root / "models" / "beat_this" / BEAT_THIS_CHECKPOINT_NAME
+    tracker._device = "mps"
+    with mock.patch.object(tracker, "_load_tracker", return_value=FakeRuntime()):
+        if raises:
+            with pytest.raises(RuntimeError, match="inference failed"):
+                tracker.track_raw(str(audio))
+        else:
+            beats, downbeats = tracker.track_raw(str(audio))
+            assert len(beats) == 12
+            assert len(downbeats) == 3
 
 
 def test_invalid_checkpoint_stops_before_runtime_factory(tmp_path):
@@ -213,12 +190,14 @@ def test_invalid_checkpoint_stops_before_runtime_factory(tmp_path):
     audio.write_bytes(b"audio-placeholder")
     factory = mock.Mock()
     tracker = BeatThisTracker(
-        Config(use_gpu=False),
+        Config(use_gpu=True),
         checkpoint_path=tmp_path / "invalid.ckpt",
         tracker_factory=factory,
     )
 
-    with mock.patch(
+    with mock.patch("src.core.beat_this_tracker.get_device", return_value="mps"), mock.patch(
+        "src.core.beat_this_tracker.ensure_accelerator_runtime_compatibility"
+    ), mock.patch(
         "src.core.beat_this_tracker.validate_beat_this_checkpoint",
         side_effect=RuntimeError("identity mismatch"),
     ):

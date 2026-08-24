@@ -90,7 +90,7 @@ def setup_logger(
     logger.handlers.clear()
 
     # 控制台处理器（带颜色）
-    # PyInstaller --windowed 模式下 sys.stdout/sys.stderr 为 None，跳过控制台输出
+    # 标准输出不可用时只保留文件日志。
     if console and sys.stdout is not None:
         console_handler = logging.StreamHandler(sys.stdout)
         console_handler.setLevel(level)

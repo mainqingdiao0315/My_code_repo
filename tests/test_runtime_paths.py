@@ -17,12 +17,12 @@ class RuntimePathBootstrapTests(unittest.TestCase):
             torch_lib.mkdir(parents=True)
             ort_capi.mkdir(parents=True)
             ffmpeg_bin.mkdir(parents=True)
-            (ffmpeg_bin / "ffmpeg.exe").write_text("", encoding="utf-8")
-            (ffmpeg_bin / "ffprobe.exe").write_text("", encoding="utf-8")
+            (ffmpeg_bin / "ffmpeg").write_text("", encoding="utf-8")
+            (ffmpeg_bin / "ffprobe").write_text("", encoding="utf-8")
 
-            with patch.object(runtime_paths, "get_bundle_roots", return_value=[root]), patch.object(
-                runtime_paths.os, "add_dll_directory", create=True
-            ) as add_dll_directory, patch.dict(runtime_paths.os.environ, {"PATH": ""}, clear=True):
+            with patch.object(runtime_paths, "get_bundle_roots", return_value=[root]), patch.dict(
+                runtime_paths.os.environ, {"PATH": ""}, clear=True
+            ):
                 runtime_paths.bootstrap_runtime_environment()
                 path_entries = {
                     str(Path(entry).resolve())
@@ -30,10 +30,7 @@ class RuntimePathBootstrapTests(unittest.TestCase):
                     if entry
                 }
 
-            registered = {str(Path(call.args[0]).resolve()) for call in add_dll_directory.call_args_list}
-            self.assertIn(str(torch_lib.resolve()), registered)
             self.assertIn(str(torch_lib.resolve()), path_entries)
-            self.assertNotIn(str(ort_capi.resolve()), registered)
             self.assertNotIn(str(ort_capi.resolve()), path_entries)
 
     def test_activate_audio_separator_runtime_registers_bundled_onnxruntime_dirs(self):
@@ -43,12 +40,11 @@ class RuntimePathBootstrapTests(unittest.TestCase):
             ort_capi = root / "onnxruntime" / "capi"
             torch_lib.mkdir(parents=True)
             ort_capi.mkdir(parents=True)
-            (ort_capi / "onnxruntime.dll").write_text("", encoding="utf-8")
-            (ort_capi / "onnxruntime_providers_shared.dll").write_text("", encoding="utf-8")
+            (ort_capi / "libonnxruntime.so").write_text("", encoding="utf-8")
+            (ort_capi / "libonnxruntime_providers_shared.so").write_text("", encoding="utf-8")
 
-            with patch.object(runtime_paths, "get_bundle_roots", return_value=[root]), patch.object(
-                runtime_paths.os, "add_dll_directory", create=True
-            ) as add_dll_directory, patch.dict(runtime_paths.os.environ, {"PATH": ""}, clear=True), patch.object(
+            with patch.object(runtime_paths, "get_bundle_roots", return_value=[root]), patch.dict(
+                runtime_paths.os.environ, {"PATH": ""}, clear=True), patch.object(
                 runtime_paths, "_ensure_torch_loaded_before_onnxruntime"
             ) as ensure_torch_loaded, patch.object(
                 runtime_paths, "_preload_bundled_onnxruntime_libraries"
@@ -60,8 +56,6 @@ class RuntimePathBootstrapTests(unittest.TestCase):
                     if entry
                 }
 
-            registered = {str(Path(call.args[0]).resolve()) for call in add_dll_directory.call_args_list}
-            self.assertIn(str(ort_capi.resolve()), registered)
             self.assertIn(str(ort_capi.resolve()), path_entries)
             ensure_torch_loaded.assert_called_once()
             preload_ort.assert_called_once()

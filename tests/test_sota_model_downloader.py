@@ -38,7 +38,6 @@ class SotaModelDownloaderTests(unittest.TestCase):
             "config_name": "2.0.conf",
         }
         yourmt3_result = {"yptf_moe_multi_nops": Path("/tmp/yourmt3/model.ckpt")}
-        miros_result = Path("/tmp/external/ai4m-miros")
         six_stem_result = (
             Path("/tmp/audio-separator/BS-Rofo-SW-Fixed.ckpt"),
             Path("/tmp/audio-separator/BS-Rofo-SW-Fixed.yaml"),
@@ -76,11 +75,6 @@ class SotaModelDownloaderTests(unittest.TestCase):
                 "download_official_yourmt3_models",
                 return_value=yourmt3_result,
             ) as yourmt3_mock,
-            mock.patch.object(
-                download_sota_models,
-                "prepare_miros_model",
-                return_value=miros_result,
-            ) as miros_mock,
             mock.patch.object(
                 download_sota_models,
                 "download_multistem_model",
@@ -128,7 +122,7 @@ class SotaModelDownloaderTests(unittest.TestCase):
             ) as soundfont_mock,
             mock.patch.object(
                 download_sota_models,
-                "download_fluidsynth_windows",
+                "get_fluidsynth_executable",
                 return_value=fluidsynth_result,
             ) as fluidsynth_mock,
         ):
@@ -137,7 +131,6 @@ class SotaModelDownloaderTests(unittest.TestCase):
         muscriptor_preflight_mock.assert_called_once_with()
         transkun_mock.assert_called_once_with()
         yourmt3_mock.assert_called_once_with()
-        miros_mock.assert_called_once_with()
         multistem_mock.assert_called_once_with()
         vocal_mock.assert_called_once_with()
         karaoke_mock.assert_called_once_with()
@@ -154,7 +147,6 @@ class SotaModelDownloaderTests(unittest.TestCase):
         self.assertEqual(result["transkun"], transkun_result)
         self.assertEqual(result["beat_this"]["checkpoint"], beat_this_result)
         self.assertEqual(result["yourmt3"], yourmt3_result)
-        self.assertEqual(result["miros"]["repo_dir"], miros_result)
         self.assertEqual(result["six_stem"]["model"], six_stem_result[0])
         self.assertEqual(result["six_stem"]["config"], six_stem_result[1])
         self.assertEqual(result["vocal_rvc"]["primary_model"], vocal_result)
